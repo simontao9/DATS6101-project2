@@ -20,8 +20,8 @@ library(sf)
 # Data
 **MTA Data**
 ```{r}
-project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
-# project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
+#project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
+project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
 ```
 
 ```{r}
@@ -72,11 +72,64 @@ project <- project %>%
     )
   )
 
+# Add date variable 
+project <- project %>%
+  mutate(date = as.Date(timestamp))
+
 project$time_of_day <- as.factor(project$time_of_day)
 project$day_of_week <- as.factor(project$day_of_week)
 project$day_type <- as.factor(project$day_type)
 project$commute_type <- as.factor(project$commute_type)
+project$station_complex_id <- as.factor(project$station_complex_id)
+project$borough <- as.factor(project$borough)
+
+str(project)
 ```
+
+```{r station-hour}
+#Combining ridership across payment methods + fare categories
+station_hour <- project %>%
+  group_by(
+    station_complex_id,
+    station_complex,
+    borough,
+    timestamp,
+    date,
+    hour,
+    day_of_week,
+    day_type,
+    time_of_day,
+    commute_type) %>%
+  summarize(
+    ridership = sum(ridership, na.rm = TRUE),
+    transfers = sum(transfers, na.rm = TRUE))
+
+#EDA of station hour 
+nrow(station_hour)
+n_distinct(station_hour$station_complex_id)
+
+#Average ridership by borough
+borough_summary <- station_hour %>%
+  group_by(borough) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    median_ridership = median(ridership, na.rm = TRUE),
+    sd_ridership = sd(ridership, na.rm = TRUE))
+borough_summary
+
+#Average ridership by time of day
+time_summary <- station_hour %>%
+  group_by(time_of_day) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    median_ridership = median(ridership, na.rm = TRUE))
+time_summary
+
+#Potentially include graph if necessary
+
+```
+
+
 
 **Census Data**
 ```{r}
