@@ -236,8 +236,37 @@ station_info <- stations_census %>%
 project <- project %>%
   left_join(
     station_info,
-    by = "station_complex_id"
+    by = "station_complex_id",
+    relationship = "many-to-one"
   )
+```
+
+```{r}
+# Aggregate ridership to the station-hour level
+model_data <- project %>%
+  group_by(
+    timestamp,
+    station_complex_id,
+    station_complex,
+    borough,
+    hour,
+    day_of_week,
+    day_type,
+    time_of_day,
+    commute_type,
+    GEOID,
+    NTAName,
+    populationE,
+    median_incomeE
+  ) %>%
+  summarize(
+    ridership = sum(ridership, na.rm = TRUE),
+    .groups = "drop"
+  )
+```
+
+```{r}
+str(model_data)
 ```
 
 Join the Census tracts to corresponding neighborhoods using GEOID
@@ -249,3 +278,72 @@ Join the results back to MTA data by station ID
 Each row in `project` represents the original project 1 data, with:
 - Associated neighborhood (NTA) of that station based on coordinated
 - Associated Census statistics for the tract that the station is in (based on location)
+
+# Model building
+**Prep**
+```{r}
+# Prepare predictors for modeling
+model_data <- model_data %>%
+  mutate(
+    hour = as.factor(hour),
+    day_of_week = factor(day_of_week, ordered = FALSE),
+    NTAName = as.factor(NTAName)
+  )
+```
+
+```{r}
+colSums(is.na(model_data))
+```
+
+```{r}
+# Remove observations with missing data
+regression_data <- model_data %>%
+  drop_na(
+    timestamp,
+    ridership,
+    hour,
+    day_of_week,
+    borough,
+    populationE,
+    median_incomeE
+  )
+```
+
+```{r}
+set.seed(6101)
+
+# 80/20 split -- Stratified random split
+train_data <- regression_data %>%
+  group_by(borough, day_of_week) %>%
+  slice_sample(prop = 0.8) %>%
+  ungroup()
+
+test_data <- regression_data %>%
+  anti_join(
+    train_data,
+    by = c("station_complex_id", "timestamp")
+  )
+```
+
+**Model Creation**
+```{r}
+# Characteristics based on time (hour of the day, day of the week)
+model1 <- lm(ridership ~ hour + day_of_week, data = train_data)
+summary(model1)
+```
+
+```{r}
+# Add in characteristics based on station location (borough)
+model2 <- lm(ridership ~ hour + day_of_week + NTAName, data = train_data)
+summary(model2)
+```
+
+```{r}
+# Add census characteristics
+model3 <- lm(ridership ~ hour + day_of_week + borough + populationE + median_incomeE, data = train_data)
+summary(model3)
+```
+
+```{r}
+anova(model1, model2, model3)
+```
