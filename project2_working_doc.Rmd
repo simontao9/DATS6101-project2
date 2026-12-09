@@ -347,3 +347,37 @@ summary(model3)
 ```{r}
 anova(model1, model2, model3)
 ```
+
+# Decision Tree Classification
+```{r}
+# Decision Tree
+set.seed(20)
+ridership_tree <- rpart(
+  ridership ~ populationE + median_incomeE + borough + hour + day_of_week + commute_type + day_type + NTAName,
+  data = train_data,
+  method = "anova",
+  control = rpart.control(maxdepth = 5)
+)
+summary(ridership_tree)
+
+plot(
+  ridership_tree,
+  uniform = TRUE,
+  main = "Regression Decision Tree for MTA Ridership"
+)
+
+text(
+  ridership_tree,
+  use.n = TRUE,
+  all = TRUE,
+  cex = 0.7
+)
+
+rpart.plot(
+  ridership_tree,
+  type = 3,
+  extra = 101,
+  fallen.leaves = TRUE,
+  main = "MTA Subway Hourly Ridership Decision Tree"
+)
+```
