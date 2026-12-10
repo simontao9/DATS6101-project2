@@ -15,6 +15,78 @@ library(ezids)
 library(car)
 library(tidycensus)
 library(sf)
+library(knitr)
+library(kableExtra)
+library(nnet)
+library(lattice)
+library(caret)
+```
+
+```{r Visual Scheme, include=FALSE}
+my_colors <- c(
+  "Dark teal"   = "#176B5B",
+  "Teal"        = "#008C7A",
+  "Turquoise"   = "#00A99D",
+  "Sea green"   = "#42BFA5",
+  "Soft green"  = "#72C47A",
+  "Fresh green" = "#9BC53D",
+  "Yellow green"= "#B5C83E",
+  "Muted gold"  = "#D09A3A",
+  "Light brown"  = "#C47A3C",
+  "Sage"        = "#6B8E72"
+)
+
+#Reusable graph theme https://rfortherestofus.com/2025/04/ggplot2-theme
+theme_mygraphs <- function(base_size = 12,
+                           base_family = "Arial") {
+  theme_minimal(
+    base_size = base_size,
+    base_family = base_family
+  ) +
+    theme(
+      plot.title = element_text(
+        size = 15,
+        face = "bold",
+        color = "#222222",
+        hjust = 0.5,
+        margin = margin(b = 10)
+      ),
+      plot.subtitle = element_text(
+        size = 11,
+        color = "#555555",
+        hjust = 0.5
+      ),
+      axis.title = element_text(
+        size = 11,
+        face = "bold",
+        color = "#222222"
+      ),
+      axis.text = element_text(
+        size = 10,
+        color = "#333333"
+      ),
+         # Spacing
+      plot.title.position = "plot",
+      plot.margin = margin(10, 12, 10, 12
+                           ),   
+      # Gridlines
+      panel.grid.major = element_line(
+        color = "#E8E8E8",
+        linewidth = 0.4
+      ),
+      panel.grid.minor = element_blank(),
+      # Legends
+      legend.position = "bottom",
+      legend.title = element_text(
+        face = "bold",
+        size = 10
+      ),
+      legend.text = element_text(
+        size = 10
+      ),
+      legend.background = element_blank()
+      )
+}
 ```
 
 # Data
@@ -22,6 +94,8 @@ library(sf)
 ```{r}
 project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
 # project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
+# project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
+# project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv") # Lera
 ```
 
 ```{r}
@@ -135,6 +209,10 @@ time_summary
 ```{r}
 # census_api_key("e90ad13b47a47b05e58173ad52fcf6d5c9a388b6", install = TRUE, overwrite = TRUE) ### Simon
 # THEN RUN IN CONSOLE --> readRenviron("~/.Renviron")
+
+# census_api_key("x", install = TRUE, overwrite = TRUE) ### Lera
+# THEN RUN IN CONSOLE --> readRenviron("~/.Renviron")
+
 ```
 
 ```{r}
@@ -170,7 +248,11 @@ nyc_census <- map_dfr(
 **Joining Data**
 ```{r}
 # Read in NYC neighborhood data
-neighborhoods <- read.csv("~/Desktop/Fall 2026/DATS6101/2020_Census_Tracts.csv")
+# Simon 
+# neighborhoods <- read.csv("~/Desktop/Fall 2026/DATS6101/2020_Census_Tracts.csv")
+# Lera 
+neighborhoods <- read.csv("~/Desktop/Cloning-Git/DATS6101-project2/2020_Census_Tracts.csv")
+
 
 # Clean the data for joining
 neighborhoods <- neighborhoods %>%
@@ -267,6 +349,544 @@ model_data <- project %>%
   )
 ```
 
+<<<<<<< Updated upstream
+=======
+```{r first_glance_at_model_data}
+str(model_data)
+
+# Number of unique stations
+n_distinct(model_data$station_complex_id)
+
+# Number of unique neighborhoods
+n_distinct(model_data$NTAName)
+
+# Number of unique census tracts
+n_distinct(model_data$GEOID)
+
+# Summary statistics table
+xkablesummary (model_data, title = "Summary Statistics for Joined Data")
+```
+
+```{r checking_for_missing_data}
+colSums(is.na(model_data))
+
+# Percentage of missing values
+missing_summary <- data.frame(
+  variable = names(model_data),
+  percent_missing = colMeans(is.na(model_data)) * 100
+) %>%
+  arrange(desc(percent_missing))
+
+missing_summary %>%
+  kable(
+    caption = "Percentage of Missing Values by Variable",
+    col.names = c("Variable", "Missing (%)"),
+    digits = 2,
+    align = c("l", "r")
+  ) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = FALSE,
+    position = "center"
+  )
+
+# Median income has missing values 
+```
+
+```{r looking_into_missing_values_income}
+missing_income <- model_data %>%
+  filter(is.na(median_incomeE))
+
+missing_income
+
+missing_income %>%
+  select(station_complex, borough, GEOID, NTAName, populationE, median_incomeE)
+
+missing_income %>%
+  count(borough, sort = TRUE)
+
+missing_income %>%
+  count(NTAName, sort = TRUE)
+
+sum(is.na(model_data$median_incomeE))
+
+model_data %>%
+  group_by(borough) %>%
+  summarize(
+    total = n(),
+    missing_income = sum(is.na(median_incomeE))
+  )
+
+# Missing median income mostly in Queens and Manhattan
+```
+
+```{r missing_median_income_summary_chunk}
+# Missing income by borough
+missing_income_summary <- model_data %>%
+  group_by(borough) %>%
+  summarize(
+    total = n(),
+    missing = sum(is.na(median_incomeE)),
+    percent_missing = mean(is.na(median_incomeE)) * 100,
+    .groups = "drop"
+  )
+
+missing_income_summary
+
+model_data %>%
+  filter(is.na(median_incomeE)) %>%
+  distinct(GEOID, borough, NTAName, populationE) %>%
+  arrange(borough)
+```
+
+
+```{r number_of_stations_by_borough}
+
+stations %>%
+  count(borough, sort = TRUE) %>%
+  ggplot(aes(x = reorder(borough, n), y = n, fill = borough)) +
+  geom_col(show.legend = FALSE) +
+  coord_flip() +
+  labs(
+    title = "Number of Subway Station Complexes by Borough",
+    x = "Borough",
+    y = "Number of Station Complexes"
+  ) +
+  theme_minimal()
+```
+
+```{r number_of_observations_by_borough}
+model_data %>%
+  count(borough) %>%
+  ggplot(aes(x = reorder(borough, n), y = n, fill = borough)) +
+  geom_col(show.legend = FALSE) +
+  coord_flip() +
+  labs(
+    title = "Distribution of Observations by Borough",
+    x = "Borough",
+    y = "Number of Observations"
+  ) +
+  theme_mygraphs()
+```
+
+```{r overall_unique_spatial_numbers}
+model_data %>%
+  summarize(
+    unique_stations = n_distinct(station_complex_id),
+    unique_tracts = n_distinct(GEOID),
+    unique_neighborhoods = n_distinct(NTAName),
+    unique_boroughs = n_distinct(borough)
+  )
+```
+
+## Ridership Patterns EDA Graphs 
+
+```{r graph_distribution_of_ridership}
+ggplot(model_data, aes(x = ridership)) +
+  geom_histogram(
+    bins = 50,
+    fill = "steelblue",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Station-Hour Ridership",
+    x = "Ridership",
+    y = "Frequency"
+  ) +
+  theme_mygraphs()
+
+# With LOG 
+ggplot(model_data, aes(x = log(ridership))) +
+  geom_histogram(
+    bins = 50,
+    fill = "darkgreen",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Log-Transformed Ridership",
+    x = "Log(Ridership)",
+    y = "Frequency"
+  ) +
+  theme_mygraphs()
+```
+
+```{r graph_ridership_by_borough}
+ggplot(model_data, aes(x = borough, y = ridership, fill = borough)) +
+  geom_boxplot(show.legend = FALSE, outlier.alpha = 0.2) +
+  labs(
+    title = "Ridership Distribution by Borough",
+    x = "Borough",
+    y = "Station-Hour Ridership"
+  ) +
+  theme_mygraphs()
+```
+
+```{r graph_ridership_by_hour_of_day}
+model_data %>%
+  group_by(hour) %>%
+  summarize(
+    avg_ridership = mean(ridership, na.rm = TRUE),
+    median_ridership = median(ridership, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  ggplot(aes(x = hour, y = avg_ridership)) +
+  geom_line(color = "steelblue", linewidth = 1) +
+  geom_point(color = "steelblue") +
+  scale_x_continuous(breaks = 0:23) +
+  labs(
+    title = "Average Ridership by Hour of Day",
+    x = "Hour",
+    y = "Average Ridership"
+  ) +
+  theme_mygraphs()
+```
+
+```{r graph_ridership_by_day_type}
+ggplot(model_data, aes(x = day_type, y = ridership, fill = day_type)) +
+  geom_boxplot(show.legend = FALSE, outlier.alpha = 0.2) +
+  labs(
+    title = "Ridership by Day Type",
+    x = "Day Type",
+    y = "Station-Hour Ridership"
+  ) +
+  theme_mygraphs()
+```
+
+```{r graph_ridership_by_day_of_week}
+ggplot(model_data, aes(x = day_of_week, y = ridership, fill = day_of_week)) +
+  geom_boxplot(show.legend = FALSE, outlier.alpha = 0.2) +
+  labs(
+    title = "Ridership by Day Type",
+    x = "Day of",
+    y = "Station-Hour Ridership"
+  ) +
+  theme_mygraphs()
+```
+
+
+## Census Data EDA 
+
+```{r graph_population_distribution}
+ggplot(
+  model_data %>% distinct(GEOID, populationE),
+  aes(x = populationE)
+) +
+  geom_histogram(
+    bins = 40,
+    fill = "red",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Census Tract Population",
+    x = "Estimated Population",
+    y = "Number of Census Tracts"
+  ) +
+  theme_mygraphs()
+```
+
+```{r graph_median_household_income}
+ggplot(
+  model_data %>% distinct(GEOID, median_incomeE),
+  aes(x = median_incomeE)
+) +
+  geom_histogram(
+    bins = 40,
+    fill = "blue",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Median Household Income",
+    x = "Median Household Income ($)",
+    y = "Number of Census Tracts"
+  ) +
+  theme_mygraphs()
+```
+
+```{r descriptive_stats_census_data}
+census_summary <- model_data %>%
+  distinct(station_complex_id, .keep_all = TRUE) %>%
+  group_by(borough) 
+
+xkablesummary (census_summary, title = "Summary Statistics for Census Data Post Join")
+```
+
+```{r census_income_population_summary_statistics}
+census_summary <- model_data %>%
+  distinct(station_complex_id, .keep_all = TRUE) %>%
+  group_by(borough) %>%
+  summarize(
+    mean_population = mean(populationE, na.rm = TRUE),
+    median_population = median(populationE, na.rm = TRUE),
+    mean_income = mean(median_incomeE, na.rm = TRUE),
+    median_income = median(median_incomeE, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+census_summary
+```
+
+```{r}
+time_summary <- model_data %>%
+  group_by(time_of_day) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    median_ridership = median(ridership, na.rm = TRUE),
+    sd_ridership = sd(ridership, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+time_summary
+```
+```{r}
+day_summary <- model_data %>%
+  group_by(day_type) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    median_ridership = median(ridership, na.rm = TRUE),
+    sd_ridership = sd(ridership, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+day_summary
+```
+Is there a relationship between neighborhood median income and subway station ridership?
+```{r}
+# Aggregating the ridership data to the station level
+station_eda <- model_data %>%
+  group_by(
+    station_complex_id,
+    station_complex,
+    borough,
+    GEOID,
+    NTAName,
+    populationE,
+    median_incomeE
+  ) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    .groups = "drop"
+  )
+```
+
+```{r graph_median_income_and_ridership}
+ggplot(
+  station_eda,
+  aes(
+    x = median_incomeE,
+    y = mean_ridership,
+    color = borough
+  )
+) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(
+    method = "lm",
+    se = TRUE,
+    color = "black"
+  ) +
+  scale_color_manual(values = c( # need to change the colors here
+    "Bronx" = "blue",
+    "Brooklyn" = "yellow",
+    "Manhattan" = "red",
+    "Queens" = "#42BFA5"
+  )) +
+  scale_y_continuous(labels = scales::comma) +
+  labs(
+    title = "Neighborhood Median Income vs. Average Station Ridership",
+    x = "Median Household Income ($)",
+    y = "Average Hourly Station Ridership",
+    color = "Borough"
+  ) +
+  theme_mygraphs()
+```
+
+Population vs average station ridership (total population not population density)
+```{r}
+ggplot(
+  station_eda,
+  aes(
+    x = populationE,
+    y = mean_ridership,
+    color = borough
+  )
+) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(
+    method = "lm",
+    se = TRUE,
+    color = "black"
+  ) +
+  scale_y_log10() +
+  labs(
+    title = "Neighborhood Population vs. Average Station Ridership",
+    x = "Census Tract Population",
+    y = "Average Hourly Station Ridership (Log Scale)",
+    color = "Borough"
+  ) +
+  theme_mygraphs()
+```
+
+Ridership by borough and income category 
+```{r}
+heatmap_data <- model_data %>%
+  group_by(day_of_week, hour) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+ggplot(
+  heatmap_data,
+  aes(
+    x = hour,
+    y = day_of_week,
+    fill = mean_ridership
+  )
+) +
+  geom_tile(color = "white") +
+  scale_fill_gradient(
+    low = "#D9EEE8",
+    high = "#176B5B",
+    labels = scales::comma
+  ) +
+  scale_x_continuous(breaks = 0:23) +
+  labs(
+    title = "NYC Subway Ridership Heatmap by Day and Hour",
+    x = "Hour of Day",
+    y = "Day of Week",
+    fill = "Mean Ridership"
+  ) +
+  theme_mygraphs()
+```
+Relationship between census income and ridership across time periods
+```{r}
+income_time <- model_data %>%
+  mutate(
+    income_group = ntile(median_incomeE, 3),
+    income_group = factor(
+      income_group,
+      labels = c("Low Income", "Middle Income", "High Income")
+    )
+  ) %>%
+  group_by(income_group, time_of_day) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+ggplot(
+  income_time,
+  aes(
+    x = time_of_day,
+    y = mean_ridership,
+    fill = income_group
+  )
+) +
+  geom_col(position = "dodge") +
+  scale_fill_manual(values = c(
+    "Low Income" = "#176B5B",
+    "Middle Income" = "#00A99D",
+    "High Income" = "#B5C83E"
+  )) +
+  labs(
+    title = "Ridership by Neighborhood Income and Time of Day",
+    x = "Time of Day",
+    y = "Mean Hourly Ridership",
+    fill = "Income Category"
+  ) +
+  theme_mygraphs()
+```
+Multiple stations may belong to the same census tract, graph gives more weight to tracts with more stations.
+
+
+Correlation
+```{r}
+correlation_data <- model_data %>%
+  select(
+    ridership,
+    populationE,
+    median_incomeE
+  )
+
+correlation_matrix <- cor(
+  correlation_data,
+  use = "pairwise.complete.obs"
+)
+
+corrplot::corrplot(
+  correlation_matrix,
+  method = "color",
+  type = "upper",
+  addCoef.col = "black",
+  tl.col = "black",
+  col = colorRampPalette(
+    c("#176B5B", "white", "#B5C83E")
+  )(200)
+)
+```
+
+Outlier Stations 
+```{r}
+top_stations <- station_eda %>%
+  arrange(desc(mean_ridership)) %>%
+  slice_head(n = 15)
+
+top_stations
+
+ggplot(
+  top_stations,
+  aes(
+    x = reorder(station_complex, mean_ridership),
+    y = mean_ridership,
+    fill = borough
+  )
+) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_manual(values = c(
+    "Bronx" = "#6B8E72",
+    "Brooklyn" = "#008C7A",
+    "Manhattan" = "#176B5B",
+    "Queens" = "#42BFA5"
+  )) +
+  labs(
+    title = "Top 15 NYC Subway Stations by Average Hourly Ridership",
+    x = "Station",
+    y = "Average Hourly Ridership",
+    fill = "Borough"
+  ) +
+  theme_mygraphs()
+```
+
+Ridership variability by station
+```{r}
+station_variability <- model_data %>%
+  group_by(station_complex, borough) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    sd_ridership = sd(ridership, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+ggplot(
+  station_variability,
+  aes(
+    x = mean_ridership,
+    y = sd_ridership,
+    color = borough
+  )
+) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "Average Ridership vs. Ridership Variability by Station",
+    x = "Mean Hourly Ridership",
+    y = "Standard Deviation of Hourly Ridership",
+    color = "Borough"
+  ) +
+  theme_mygraphs()
+```
+
+
+>>>>>>> Stashed changes
 Join the Census tracts to corresponding neighborhoods using GEOID
 Create one specific location point for each station
 Spatially match each station to the Census tract
@@ -368,3 +988,248 @@ vif(model4, type = "predictor")
 backward_selection <- step(model4, direction = "backward")
 formula(backward_selection)
 ```
+
+# Logistic Regression 
+Can we classify subway stations into low, medium, and high ridership stations based on their geographic and socioeconomic characteristics?
+
+```{r setting_up_log_reg}
+set.seed(6101)
+
+# Splitting by station
+station_ids <- unique(log_reg_data$station_complex_id)
+
+train_stations <- sample(
+  station_ids,
+  size = floor(0.8 * length(station_ids))
+)
+
+train_class <- log_reg_data %>%
+  filter(station_complex_id %in% train_stations)
+
+test_class <- log_reg_data %>%
+  filter(!station_complex_id %in% train_stations)
+
+# Creating ridership categories using training data
+cutoffs <- quantile(
+  train_class$ridership,
+  probs = c(1/3, 2/3),
+  na.rm = TRUE
+)
+
+# Checking all three categories are well split
+model_data %>%
+  count(ridership_category) %>%
+  mutate(
+    percentage = n / sum(n) * 100
+  )
+
+make_category <- function(x, cutoffs) {
+  factor(
+    case_when(
+      x <= cutoffs[1] ~ "Low",
+      x <= cutoffs[2] ~ "Medium",
+      TRUE ~ "High"
+    ),
+    levels = c("Low", "Medium", "High")
+  )
+}
+
+train_class$ridership_category <- make_category(
+  train_class$ridership, cutoffs
+)
+
+test_class$ridership_category <- make_category(
+  test_class$ridership, cutoffs
+)
+
+table(train_class$ridership_category)
+table(test_class$ridership_category)
+```
+
+
+### Model 1: Temporal characteristics
+Does the hour of the day help predict ridership?
+Does the day of the week help predict ridership?
+Are certain hours more likely to fall into the high-ridership category?
+```{r base_model}
+base_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week,
+  data = train_class,
+  trace = FALSE
+)
+
+summary(base_logit_model)
+```
+
+### Model 2: + Geographic characteristics
+```{r geo_model}
+geo_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week + borough,
+  data = train_class,
+  trace = FALSE
+)
+
+summary(geo_logit_model)
+```
+
+### Model 3: + Census Data
+```{r census_model}
+census_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week + borough + populationE + median_incomeE,
+  data = train_class,
+  trace = FALSE
+)
+summary(census_logit_model)
+```
+
+
+
+```{r odds_ratio}
+expcoeff <- exp(coef(census_logit_model))
+expcoeff
+# Taking low as the reference category
+```
+
+#### Predictions 
+```{r predictions}
+predictions <- predict(
+  census_logit_model,
+  newdata = test_class,
+  type = "class"
+)
+
+head(predictions)
+
+predicted_probabilities <- predict(
+  census_logit_model,
+  newdata = test_class,
+  type = "probs"
+)
+head(predicted_probabilities)
+```
+
+
+#### Confusion Matrix
+```{r}
+confusion <- confusionMatrix(
+  predictions,
+  reference = test_class$ridership_category
+)
+
+confusion
+
+confusion$overall
+confusion$byClass
+```
+
+
+#### Comparison
+```{r}
+pred1 <- predict(base_logit_model, newdata = test_class)
+
+pred2 <- predict(geo_logit_model, newdata = test_class)
+
+pred3 <- predict(census_logit_model, newdata = test_class)
+
+accuracy_results <- data.frame(
+  Model = c(
+    "Model 1: Time and Day",
+    "Model 2: Time, Day, Borough",
+    "Model 3: Time, Day, Borough and Census"
+  ),
+  Accuracy = c(
+    mean(pred1 == test_class$ridership_category),
+    mean(pred2 == test_class$ridership_category),
+    mean(pred3 == test_class$ridership_category)
+  )
+)
+
+accuracy_results
+```
+
+```{r graph_accuracy}
+ggplot(
+  accuracy_results,
+  aes(x = Model, y = Accuracy, fill = Model)
+) +
+  geom_col(width = 0.7) +
+  scale_fill_manual(values = c(
+    "#176B5B",
+    "#008C7A",
+    "#B5C83E"
+  )) +
+  scale_y_continuous(
+    limits = c(0, 1),
+    labels = scales::percent
+  ) +
+  labs(
+    title = "Comparison of Multinomial Logistic Regression Models",
+    x = NULL,
+    y = "Testing Accuracy"
+  ) +
+  theme_mygraphs() +
+  theme(
+    axis.text.x = element_text(angle = 15, hjust = 1),
+    legend.position = "none"
+  )
+```
+
+AIC
+```{r}
+AIC(
+  base_logit_model,
+  geo_logit_model,
+  census_logit_model
+)
+```
+
+```{r}
+anova(
+  base_logit_model,
+  geo_logit_model,
+  census_logit_model,
+  test = "Chisq"
+)
+```
+
+The standard errors in model 3 are really small. Will try to standardize the census variables by using the means and standard deviations calculated from the training dataset. 
+
+```{r}
+# Standardize census variables using training data
+pop_mean <- mean(train_class$populationE, na.rm = TRUE)
+pop_sd <- sd(train_class$populationE, na.rm = TRUE)
+
+income_mean <- mean(train_class$median_incomeE, na.rm = TRUE)
+income_sd <- sd(train_class$median_incomeE, na.rm = TRUE)
+
+train_class$population_scaled <- 
+  (train_class$populationE - pop_mean) / pop_sd
+
+train_class$income_scaled <- 
+  (train_class$median_incomeE - income_mean) / income_sd
+
+test_class$population_scaled <- 
+  (test_class$populationE - pop_mean) / pop_sd
+
+test_class$income_scaled <- 
+  (test_class$median_incomeE - income_mean) / income_sd
+```
+
+```{r}
+census_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week + borough + population_scaled + income_scaled,
+  data = train_class,
+  trace = FALSE,
+  maxit = 500
+)
+
+summary(census_logit_model)
+```
+```{r}
+# Checking range of standard errors now
+se_model3 <- summary(census_logit_model)$standard.errors
+range(se_model3)
+summary(census_logit_model)$standard.errors
+```
+Standard errors are easier to interpret and the model's residual deviance and AIC have not changed.
+
