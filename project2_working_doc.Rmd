@@ -92,10 +92,10 @@ theme_mygraphs <- function(base_size = 12,
 # Data
 **MTA Data**
 ```{r}
-project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
+# project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
 # project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
 # project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
-# project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv") # Lera
+project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv") # Lera
 ```
 
 ```{r}
@@ -349,8 +349,6 @@ model_data <- project %>%
   )
 ```
 
-<<<<<<< Updated upstream
-=======
 ```{r first_glance_at_model_data}
 str(model_data)
 
@@ -485,7 +483,7 @@ model_data %>%
 ggplot(model_data, aes(x = ridership)) +
   geom_histogram(
     bins = 50,
-    fill = "steelblue",
+    fill = "#176B5B",
     color = "white"
   ) +
   labs(
@@ -499,7 +497,7 @@ ggplot(model_data, aes(x = ridership)) +
 ggplot(model_data, aes(x = log(ridership))) +
   geom_histogram(
     bins = 50,
-    fill = "darkgreen",
+    fill = "#176B5B",
     color = "white"
   ) +
   labs(
@@ -637,6 +635,7 @@ time_summary <- model_data %>%
 
 time_summary
 ```
+
 ```{r}
 day_summary <- model_data %>%
   group_by(day_type) %>%
@@ -886,7 +885,6 @@ ggplot(
 ```
 
 
->>>>>>> Stashed changes
 Join the Census tracts to corresponding neighborhoods using GEOID
 Create one specific location point for each station
 Spatially match each station to the Census tract
@@ -912,6 +910,7 @@ model_data <- model_data %>%
 ```{r}
 colSums(is.na(model_data))
 ```
+
 ```{r}
 model_data %>%
   ggplot(aes(x = median_incomeE)) +
@@ -993,15 +992,24 @@ formula(backward_selection)
 Can we classify subway stations into low, medium, and high ridership stations based on their geographic and socioeconomic characteristics?
 
 ```{r setting_up_log_reg}
+log_reg_data <- model_data %>%
+  filter(
+    !is.na(ridership),
+    !is.na(station_complex_id),
+    !is.na(hour),
+    !is.na(day_of_week),
+    !is.na(borough),
+    !is.na(populationE)
+  )
+```
+
+
+```{r splitting_train_test}
 set.seed(6101)
 
-# Splitting by station
-station_ids <- unique(log_reg_data$station_complex_id)
-
-train_stations <- sample(
-  station_ids,
-  size = floor(0.8 * length(station_ids))
-)
+# Split by station so no station appears in both sets
+station_ids    <- unique(log_reg_data$station_complex_id)
+train_stations <- sample(station_ids, size = floor(0.8 * length(station_ids)))
 
 train_class <- log_reg_data %>%
   filter(station_complex_id %in% train_stations)
@@ -1012,16 +1020,8 @@ test_class <- log_reg_data %>%
 # Creating ridership categories using training data
 cutoffs <- quantile(
   train_class$ridership,
-  probs = c(1/3, 2/3),
-  na.rm = TRUE
+  probs = c(1/3, 2/3)
 )
-
-# Checking all three categories are well split
-model_data %>%
-  count(ridership_category) %>%
-  mutate(
-    percentage = n / sum(n) * 100
-  )
 
 make_category <- function(x, cutoffs) {
   factor(
@@ -1041,9 +1041,42 @@ train_class$ridership_category <- make_category(
 test_class$ridership_category <- make_category(
   test_class$ridership, cutoffs
 )
+```
 
-table(train_class$ridership_category)
-table(test_class$ridership_category)
+```{r table_data}
+class_distribution <- bind_rows(
+  train_class %>%
+    count(ridership_category) %>%
+    mutate(Dataset = "Training"),
+
+  test_class %>%
+    count(ridership_category) %>%
+    mutate(Dataset = "Testing")
+) %>%
+  group_by(Dataset) %>%
+  mutate(
+    Percentage = round(n / sum(n) * 100, 1)
+  ) %>%
+  ungroup() %>%
+  select(
+    Dataset,
+    Category = ridership_category,
+    Count = n,
+    Percentage
+  )
+
+kable(
+  class_distribution,
+  caption = "Distribution of Ridership Categories",
+  col.names = c("Dataset", "Ridership Category",
+                "Observations", "Percentage (%)"),
+  align = "lccc"
+) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = FALSE,
+    position = "center"
+  )
 ```
 
 
@@ -1051,6 +1084,16 @@ table(test_class$ridership_category)
 Does the hour of the day help predict ridership?
 Does the day of the week help predict ridership?
 Are certain hours more likely to fall into the high-ridership category?
+$$
+\text{Ridership Category} \sim
+\text{Hour} + \text{Day of Week}
+$$
+
+$$
+\begin{aligned}
+\hat{P}(Y=k \mid X) = f(&\text{Hour},\ \text{Day of Week})
+\end{aligned}
+$$
 ```{r base_model}
 base_logit_model <- multinom(
   ridership_category ~ hour + day_of_week,
@@ -1062,6 +1105,15 @@ summary(base_logit_model)
 ```
 
 ### Model 2: + Geographic characteristics
+$$
+\text{Ridership Category} \sim
+\text{Hour} + \text{Day of Week} + \text{Borough}
+$$
+$$
+\begin{aligned}
+\hat{P}(Y=k \mid X) = f(&\text{Hour},\ \text{Day of Week},\ \text{Borough})
+\end{aligned}
+$$
 ```{r geo_model}
 geo_logit_model <- multinom(
   ridership_category ~ hour + day_of_week + borough,
@@ -1072,87 +1124,291 @@ geo_logit_model <- multinom(
 summary(geo_logit_model)
 ```
 
-### Model 3: + Census Data
-```{r census_model}
-census_logit_model <- multinom(
-  ridership_category ~ hour + day_of_week + borough + populationE + median_incomeE,
-  data = train_class,
-  trace = FALSE
+#### Comparison
+
+```{r comparison_full_sample_model}
+pred1_full <- predict( base_logit_model,newdata = test_class)
+
+pred2_full <- predict(geo_logit_model, newdata = test_class)
+
+full_accuracy <- data.frame(
+  Model = c(
+    "Model 1: Time and Day",
+    "Model 2: Time, Day and Borough"
+  ),
+  Accuracy = c(
+    mean(pred1_full == test_class$ridership_category),
+    mean(pred2_full == test_class$ridership_category)
+  )
 )
-summary(census_logit_model)
+
+full_accuracy %>%
+  mutate(Accuracy = scales::percent(Accuracy))
+```
+
+
+### Model 3: + Census Data
+$$
+\begin{aligned}
+\text{Ridership Category} \sim {} &
+\text{Hour} + \text{Day of Week} \ \text{Borough} + \text{Population} \ + \text{Median Household Income}
+\end{aligned}
+$$
+$$
+\begin{aligned}
+\hat{P}(Y=k \mid X) = f(&\text{Hour},\ \text{Day of Week},\ \text{Borough},\ \text{Population},\ \text{Median Household Income})
+\end{aligned}
+$$
+$$
+\boxed{
+\hat{P}(Y=k \mid X)=
+\frac{\exp(X\hat{\beta}_k)}
+{\displaystyle\sum_{j=1}^{3}\exp(X\hat{\beta}_j)}
+}
+$$
+Where:
+$Y$ = Ridership category (Low, Medium, High)
+$k$ = Ridership category being predicted
+$X$ = Explanatory variables included in the model
+$\hat{\beta}_k$ = Estimated coefficients for category $k$
+
+### Missing Income Sample
+
+```{r removing_missing_income_sample}
+train_census <- train_class %>%
+  filter(!is.na(median_incomeE))
+
+test_census <- test_class %>%
+  filter(!is.na(median_incomeE))
+```
+
+```{r table_sample_size_difference}
+data.frame(
+  Dataset = c("Training", "Testing"),
+  Original_Observations = c(
+    nrow(train_class),
+    nrow(test_class)
+  ),
+  Income_Sample_WO_NA = c(
+    nrow(train_census),
+    nrow(test_census)
+  ),
+  Removed = c(
+    nrow(train_class) - nrow(train_census),
+    nrow(test_class) - nrow(test_census)
+  )
+)%>%
+  knitr::kable(
+    caption = "Observations Before and After Removing Missing Income Values",
+    col.names = c(
+      "Dataset",
+      "Original Observations",
+      "Income Sample (Without NA)",
+      "Removed"
+    ),
+    align = "lrrr"
+  )
+```
+
+```{r standardize}
+# Only with training data
+pop_mean <- mean(train_census$populationE)
+pop_sd <- sd(train_census$populationE)
+
+income_mean <- mean(train_census$median_incomeE)
+income_sd <- sd(train_census$median_incomeE)
+
+# Standardizing census variables
+standardize_census <- function(data) {
+  data %>%
+    mutate(
+      population_scaled = (populationE - pop_mean) / pop_sd,
+      income_scaled = (median_incomeE - income_mean) / income_sd
+    )
+}
+
+train_census <- standardize_census(train_census)
+test_census <- standardize_census(test_census)
 ```
 
 
 
+
+##### Model 1
+```{r NA_base_model}
+NA_base_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week,
+  data = train_census,
+  trace = FALSE
+)
+
+summary(NA_base_logit_model)
+```
+
+##### Model 2
+```{r NA_geo_model}
+NA_geo_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week + borough,
+  data = train_census,
+  trace = FALSE
+)
+
+summary(NA_geo_logit_model)
+```
+
+##### Model 3
+```{r NA_census_model}
+NA_census_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week + borough + population_scaled + income_scaled,
+  data = train_census,
+  trace = FALSE
+)
+summary(NA_census_logit_model)
+```
+
+#### Accuracy Models
+```{r NA_accuracy_model}
+pred1_sample <- predict(NA_base_logit_model,newdata = test_census)
+
+pred2_sample <- predict(NA_geo_logit_model, newdata = test_census)
+
+pred3_sample <- predict(NA_census_logit_model,newdata = test_census)
+
+sample_accuracy <- data.frame(
+  Model = c(
+    "Model 1: Time and Day",
+    "Model 2: Time, Day and Borough",
+    "Model 3: Time, Day, Borough and Census"
+  ),
+  Accuracy = c(
+    mean(pred1_sample == test_census$ridership_category),
+    mean(pred2_sample == test_census$ridership_category),
+    mean(pred3_sample == test_census$ridership_category)
+  )
+)
+
+sample_accuracy %>%
+  mutate(Accuracy = scales::percent(Accuracy))
+```
+
+
+```{r accuracy_comparison}
+accuracy_comparison <- bind_rows(
+  full_accuracy %>%
+    mutate(Sample = "Full sample"),
+
+  sample_accuracy %>%
+    mutate(Sample = "Income-complete sample")
+) %>%
+  select(Sample, Model, Accuracy)
+
+accuracy_comparison %>%
+  mutate(
+    Accuracy = scales::percent(Accuracy, accuracy = 0.1)
+  ) %>%
+  kable(
+    caption = "Comparison of Multinomial Logistic Regression Models",
+    col.names = c("Sample", "Model", "Testing Accuracy"),
+    align = "llc"
+  ) %>%
+  kable_styling(
+    bootstrap_options = "striped",
+    full_width = FALSE,
+    position = "center"
+  )
+```
+
+#### Confusion Matrix
+```{r confusion_matrix}
+confusion1 <- confusionMatrix(
+  pred1_sample,
+  reference = test_census$ridership_category
+)
+
+confusion2 <- confusionMatrix(
+  pred2_sample,
+  reference = test_census$ridership_category
+)
+
+confusion3 <- confusionMatrix(
+  pred3_sample,
+  reference = test_census$ridership_category
+)
+
+confusion1
+confusion2
+confusion3
+```
+
+
 ```{r odds_ratio}
-expcoeff <- exp(coef(census_logit_model))
+expcoeff <- exp(coef(NA_census_logit_model))
 expcoeff
 # Taking low as the reference category
 ```
 
-#### Predictions 
-```{r predictions}
-predictions <- predict(
-  census_logit_model,
-  newdata = test_class,
-  type = "class"
-)
-
-head(predictions)
-
+```{r predicted_prob}
 predicted_probabilities <- predict(
-  census_logit_model,
-  newdata = test_class,
+  NA_census_logit_model,
+  newdata = test_census,
   type = "probs"
 )
+
 head(predicted_probabilities)
 ```
 
-
-#### Confusion Matrix
-```{r}
-confusion <- confusionMatrix(
-  predictions,
-  reference = test_class$ridership_category
-)
-
-confusion
-
-confusion$overall
-confusion$byClass
-```
-
-
-#### Comparison
-```{r}
-pred1 <- predict(base_logit_model, newdata = test_class)
-
-pred2 <- predict(geo_logit_model, newdata = test_class)
-
-pred3 <- predict(census_logit_model, newdata = test_class)
-
-accuracy_results <- data.frame(
+```{r table_comparing_models}
+model_comparison <- data.frame(
   Model = c(
-    "Model 1: Time and Day",
-    "Model 2: Time, Day, Borough",
-    "Model 3: Time, Day, Borough and Census"
+    "Model 1: Time + Day",
+    "Model 2: + Borough",
+    "Model 3: + Census"
   ),
-  Accuracy = c(
-    mean(pred1 == test_class$ridership_category),
-    mean(pred2 == test_class$ridership_category),
-    mean(pred3 == test_class$ridership_category)
+  Residual_Deviance = c(
+    deviance(NA_base_logit_model),
+    deviance(NA_geo_logit_model),
+    deviance(NA_census_logit_model)
+  ),
+  AIC = c(
+    AIC(NA_base_logit_model),
+    AIC(NA_geo_logit_model),
+    AIC(NA_census_logit_model)
   )
 )
 
-accuracy_results
+kable(
+  model_comparison,
+  caption = "Model Fit Comparison",
+  col.names = c(
+    "Model",
+    "Residual Deviance",
+    "AIC"
+  ),
+  digits = 2,
+  align = "lcc"
+) %>%
+  kable_styling(
+    bootstrap_options = "striped",
+    full_width = FALSE,
+    position = "center"
+  )
 ```
+
+
 
 ```{r graph_accuracy}
 ggplot(
-  accuracy_results,
+  sample_accuracy,
   aes(x = Model, y = Accuracy, fill = Model)
 ) +
   geom_col(width = 0.7) +
+  geom_text(
+    aes(label = scales::percent(Accuracy, accuracy = 0.1)),
+    position = position_stack(vjust = 0.5),
+    color = "white",
+    size = 3,
+    fontface = "bold"
+  )  +
   scale_fill_manual(values = c(
     "#176B5B",
     "#008C7A",
@@ -1174,62 +1430,10 @@ ggplot(
   )
 ```
 
-AIC
-```{r}
-AIC(
-  base_logit_model,
-  geo_logit_model,
-  census_logit_model
-)
-```
+```{r standard_errors}
+se_model3 <- summary(NA_census_logit_model)$standard.errors
 
-```{r}
-anova(
-  base_logit_model,
-  geo_logit_model,
-  census_logit_model,
-  test = "Chisq"
-)
-```
-
-The standard errors in model 3 are really small. Will try to standardize the census variables by using the means and standard deviations calculated from the training dataset. 
-
-```{r}
-# Standardize census variables using training data
-pop_mean <- mean(train_class$populationE, na.rm = TRUE)
-pop_sd <- sd(train_class$populationE, na.rm = TRUE)
-
-income_mean <- mean(train_class$median_incomeE, na.rm = TRUE)
-income_sd <- sd(train_class$median_incomeE, na.rm = TRUE)
-
-train_class$population_scaled <- 
-  (train_class$populationE - pop_mean) / pop_sd
-
-train_class$income_scaled <- 
-  (train_class$median_incomeE - income_mean) / income_sd
-
-test_class$population_scaled <- 
-  (test_class$populationE - pop_mean) / pop_sd
-
-test_class$income_scaled <- 
-  (test_class$median_incomeE - income_mean) / income_sd
-```
-
-```{r}
-census_logit_model <- multinom(
-  ridership_category ~ hour + day_of_week + borough + population_scaled + income_scaled,
-  data = train_class,
-  trace = FALSE,
-  maxit = 500
-)
-
-summary(census_logit_model)
-```
-```{r}
-# Checking range of standard errors now
-se_model3 <- summary(census_logit_model)$standard.errors
 range(se_model3)
-summary(census_logit_model)$standard.errors
-```
-Standard errors are easier to interpret and the model's residual deviance and AIC have not changed.
 
+summary(NA_census_logit_model)$standard.errors
+```
