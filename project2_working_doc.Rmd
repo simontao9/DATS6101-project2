@@ -20,8 +20,8 @@ library(sf)
 # Data
 **MTA Data**
 ```{r}
-#project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
-project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
+project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
+# project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
 ```
 
 ```{r}
@@ -239,10 +239,12 @@ project <- project %>%
     by = "station_complex_id",
     relationship = "many-to-one"
   )
+
+str(project)
 ```
 
 ```{r}
-# Aggregate ridership to the station-hour level
+# Make sure each row = one station at one hour for all payment types/fare class
 model_data <- project %>%
   group_by(
     timestamp,
@@ -263,10 +265,6 @@ model_data <- project %>%
     ridership = sum(ridership, na.rm = TRUE),
     .groups = "drop"
   )
-```
-
-```{r}
-str(model_data)
 ```
 
 Join the Census tracts to corresponding neighborhoods using GEOID
@@ -296,34 +294,33 @@ colSums(is.na(model_data))
 ```
 
 ```{r}
-# Remove observations with missing data
-regression_data <- model_data %>%
-  drop_na(
-    timestamp,
-    ridership,
-    hour,
-    day_of_week,
-    borough,
-    populationE,
-    median_incomeE
-  )
-```
-
-```{r}
 set.seed(6101)
+lr_data <- model_data
 
-# 80/20 split -- Stratified random split
-train_data <- regression_data %>%
+# Stratified 80/20 train-test split
+set.seed(123)
+
+train_data <- lr_data %>%
   group_by(borough, day_of_week) %>%
   slice_sample(prop = 0.8) %>%
   ungroup()
 
-test_data <- regression_data %>%
-  anti_join(
-    train_data,
-    by = c("station_complex_id", "timestamp")
-  )
+test_data <- lr_data %>%
+  anti_join(train_data, by = c("station_complex_id", "timestamp"))
 ```
+
+```{r}
+# Calculate median income from training data
+income_median <- median(train_data$median_incomeE, na.rm = TRUE)
+
+# Median imputation
+train_data <- train_data %>%
+  mutate(median_incomeE = replace_na(median_incomeE, income_median))
+
+test_data <- test_data %>%
+  mutate(median_incomeE = replace_na(median_incomeE, income_median))
+```
+
 
 **Model Creation**
 ```{r}
@@ -333,17 +330,37 @@ summary(model1)
 ```
 
 ```{r}
-# Add in characteristics based on station location (borough)
+# Add in characteristics based on station location (NTA name)
 model2 <- lm(ridership ~ hour + day_of_week + NTAName, data = train_data)
 summary(model2)
 ```
 
 ```{r}
 # Add census characteristics
-model3 <- lm(ridership ~ hour + day_of_week + borough + populationE + median_incomeE, data = train_data)
+model3 <- lm(ridership ~ hour + day_of_week + NTAName + populationE + median_incomeE, data = train_data)
 summary(model3)
 ```
 
 ```{r}
-anova(model1, model2, model3)
+model4 <- lm(
+  ridership ~ hour * day_of_week + NTAName +
+    populationE + median_incomeE,
+  data = train_data
+)
+summary(model4)
+```
+
+```{r}
+anova(model1, model2, model3, model4)
+```
+```{r}
+vif(model1)
+vif(model2)
+vif(model3)
+vif(model4, type = "predictor")
+```
+
+```{r}
+backward_selection <- step(model4, direction = "backward")
+formula(backward_selection)
 ```
