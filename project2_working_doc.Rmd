@@ -439,18 +439,23 @@ model_data %>%
 
 
 ```{r number_of_stations_by_borough}
-
 stations %>%
   count(borough, sort = TRUE) %>%
   ggplot(aes(x = reorder(borough, n), y = n, fill = borough)) +
   geom_col(show.legend = FALSE) +
+  scale_fill_manual(values = c(
+    "Bronx" = "#6B8E72",
+    "Brooklyn" = "#008C7A",
+    "Manhattan" = "#176B5B",
+    "Queens" = "#42BFA5"
+  )) +
   coord_flip() +
   labs(
     title = "Number of Subway Station Complexes by Borough",
     x = "Borough",
     y = "Number of Station Complexes"
-  ) +
-  theme_minimal()
+  ) + 
+  theme_mygraphs()
 ```
 
 ```{r number_of_observations_by_borough}
@@ -511,12 +516,42 @@ ggplot(model_data, aes(x = log(ridership))) +
 ```{r graph_ridership_by_borough}
 ggplot(model_data, aes(x = borough, y = ridership, fill = borough)) +
   geom_boxplot(show.legend = FALSE, outlier.alpha = 0.2) +
+  scale_fill_manual(values = c(
+    "Bronx" = "#6B8E72",
+    "Brooklyn" = "#008C7A",
+    "Manhattan" = "#176B5B",
+    "Queens" = "#42BFA5"
+  )) +
   labs(
     title = "Ridership Distribution by Borough",
     x = "Borough",
     y = "Station-Hour Ridership"
   ) +
-  theme_mygraphs()
+  theme_mygraphs() +
+  coord_flip() 
+
+# LOG
+ggplot(
+  model_data,
+  aes(x = borough, y = ridership, fill = borough)
+) +
+  geom_boxplot() +
+  coord_flip() +
+  scale_y_log10() +
+  scale_fill_manual(values = c(
+    "Bronx" = "#6B8E72",
+    "Brooklyn" = "#008C7A",
+    "Manhattan" = "#176B5B",
+    "Queens" = "#42BFA5"
+  )) +
+  labs(
+    title = "Ridership Distribution Across Boroughs",
+    x = "Borough",
+    y = "Ridership (log scale)"
+  ) +
+  theme_mygraphs() +
+  theme(legend.position = "none")
+
 ```
 
 ```{r graph_ridership_by_hour_of_day}
@@ -570,8 +605,8 @@ ggplot(
   aes(x = populationE)
 ) +
   geom_histogram(
-    bins = 40,
-    fill = "red",
+    bins = 50,
+    fill = "#6B8E72",
     color = "white"
   ) +
   labs(
@@ -602,8 +637,7 @@ ggplot(
 
 ```{r descriptive_stats_census_data}
 census_summary <- model_data %>%
-  distinct(station_complex_id, .keep_all = TRUE) %>%
-  group_by(borough) 
+  select(borough, day_of_week, GEOID, NTAName, populationE, median_incomeE)
 
 xkablesummary (census_summary, title = "Summary Statistics for Census Data Post Join")
 ```
@@ -648,6 +682,7 @@ day_summary <- model_data %>%
 
 day_summary
 ```
+
 Is there a relationship between neighborhood median income and subway station ridership?
 ```{r}
 # Aggregating the ridership data to the station level
@@ -756,6 +791,39 @@ ggplot(
   ) +
   theme_mygraphs()
 ```
+
+Income and ridership relationship
+```{r}
+ggplot(
+  model_data,
+  aes(x = median_incomeE, y = ridership)
+) +
+  geom_point(alpha = 0.25, color = "#176B5B") +
+  geom_smooth(method = "lm", color = "black") +
+  labs(
+    title = "Median Income and Subway Ridership",
+    x = "Median Income",
+    y = "Ridership"
+  ) +
+  theme_mygraphs()
+```
+
+
+```{r}
+ggplot(
+  model_data,
+  aes(x = populationE, y = median_incomeE)
+) +
+  geom_point(alpha = 0.3, color = "#008C7A") +
+  geom_smooth(method = "lm", color = "black") +
+  labs(
+    title = "Relationship Between Population and Income",
+    x = "Population",
+    y = "Median Household Income"
+  ) +
+  theme_mygraphs()
+```
+
 Relationship between census income and ridership across time periods
 ```{r}
 income_time <- model_data %>%
@@ -763,7 +831,7 @@ income_time <- model_data %>%
     income_group = ntile(median_incomeE, 3),
     income_group = factor(
       income_group,
-      labels = c("Low Income", "Middle Income", "High Income")
+      labels = c("Low Median Income", "Middle Median Income", "High Median Income")
     )
   ) %>%
   group_by(income_group, time_of_day) %>%
@@ -782,9 +850,9 @@ ggplot(
 ) +
   geom_col(position = "dodge") +
   scale_fill_manual(values = c(
-    "Low Income" = "#176B5B",
-    "Middle Income" = "#00A99D",
-    "High Income" = "#B5C83E"
+    "Low Median Income" = "#176B5B",
+    "Middle Median Income" = "#00A99D",
+    "High Median Income" = "#B5C83E"
   )) +
   labs(
     title = "Ridership by Neighborhood Income and Time of Day",
@@ -802,6 +870,7 @@ Correlation
 correlation_data <- model_data %>%
   select(
     ridership,
+    hour,
     populationE,
     median_incomeE
   )
@@ -884,6 +953,233 @@ ggplot(
   theme_mygraphs()
 ```
 
+### Missing Data
+```{r missing_income_borough}
+missing_income_by_borough <- model_data %>%
+  group_by(borough) %>%
+  summarise(
+    Total_Observations = n(),
+    Missing_Income = sum(is.na(median_incomeE)),
+    Percentage_Missing = round(
+      Missing_Income / Total_Observations * 100, 2
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(Missing_Income))
+
+knitr::kable(
+  missing_income_by_borough,
+  caption = "Missing Median Household Income by Borough"
+)
+
+ggplot(
+  missing_income_by_borough,
+  aes(x = reorder(borough, Missing_Income),
+      y = Missing_Income)
+) +
+  geom_col(fill = "#176B5B", width = 0.7) +
+  geom_text(
+    aes(
+      label = paste0(
+        scales::comma(Missing_Income),
+        " (", Percentage_Missing, "%)"
+      )
+    ),
+    hjust = -0.1,
+    size = 3.5
+  ) +
+  coord_flip() +
+  scale_y_continuous(
+    labels = scales::comma,
+    expand = expansion(mult = c(0, 0.2))
+  ) +
+  labs(
+    title = "Missing Median Household Income by Borough",
+    subtitle = "Number and percentage of observations with missing income",
+    x = NULL,
+    y = "Missing Observations"
+  ) +
+  theme_mygraphs()
+```
+
+```{r zero_population_borough}
+zero_population_by_borough <- model_data %>%
+  group_by(borough) %>%
+  summarise(
+    Total_Observations = n(),
+    Zero_Population = sum(populationE == 0, na.rm = TRUE),
+    Percentage_Zero = round(
+      Zero_Population / Total_Observations * 100, 2
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(Zero_Population))
+
+knitr::kable(
+  zero_population_by_borough,
+  caption = "Zero Population Observations by Borough"
+)
+
+ggplot(
+  zero_population_by_borough,
+  aes(x = reorder(borough, Zero_Population),
+      y = Zero_Population)
+) +
+  geom_col(fill = "#B5C83E", width = 0.7) +
+  geom_text(
+    aes(
+      label = paste0(
+        scales::comma(Zero_Population),
+        " (", Percentage_Zero, "%)"
+      )
+    ),
+    hjust = -0.1,
+    size = 3.5
+  ) +
+  coord_flip() +
+  scale_y_continuous(
+    labels = scales::comma,
+    expand = expansion(mult = c(0, 0.2))
+  ) +
+  labs(
+    title = "Zero Population Observations by Borough",
+    subtitle = "Number and percentage of observations with zero population",
+    x = NULL,
+    y = "Zero Population Observations"
+  ) +
+  theme_mygraphs()
+```
+
+```{r}
+model_data %>%
+  filter(is.na(median_incomeE)) %>%
+  group_by(borough, station_complex_id) %>%
+  summarise(
+    Missing_Income_Observations = n(),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(Missing_Income_Observations))
+```
+
+
+```{r}
+model_data %>%
+  filter(populationE == 0) %>%
+  group_by(borough, station_complex_id) %>%
+  summarise(
+    Zero_Population_Observations = n(),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(Zero_Population_Observations))
+```
+
+```{r}
+model_data %>%
+  summarise(
+    Total_Observations = n(),
+    Missing_Income = sum(is.na(median_incomeE)),
+    Zero_Population = sum(populationE == 0, na.rm = TRUE),
+    Both = sum(
+      is.na(median_incomeE) & populationE == 0,
+      na.rm = TRUE
+    ),
+    Missing_Income_Only = sum(
+      is.na(median_incomeE) & populationE != 0,
+      na.rm = TRUE
+    ),
+    Zero_Population_Only = sum(
+      !is.na(median_incomeE) & populationE == 0,
+      na.rm = TRUE
+    )
+  )
+```
+
+```{r graph_data_quality}
+data_quality <- model_data %>%
+  mutate(
+    Data_Status = case_when(
+      is.na(median_incomeE) & populationE == 0 ~
+        "Missing Income & Zero Population",
+
+      is.na(median_incomeE) ~
+        "Missing Income Only",
+
+      populationE == 0 ~
+        "Zero Population Only",
+
+      TRUE ~ "Neither"
+    )
+  ) %>%
+  count(borough, Data_Status)
+
+ggplot(
+  data_quality,
+  aes(
+    x = borough,
+    y = n,
+    fill = Data_Status
+  )
+) +
+  geom_col(position = "stack") +
+  scale_fill_manual(
+    values = c(
+      "Missing Income & Zero Population" = "#B5C83E",
+      "Missing Income Only" = "#176B5B",
+      "Zero Population Only" = "#008C7A",
+      "Neither" = "#D9D9D9"
+    )
+  ) +
+  labs(
+    title = "Data Issues by Borough",
+    subtitle = "Overlap between missing income and zero population",
+    x = "Borough",
+    y = "Number of Observations",
+    fill = "Data Status"
+  ) +
+  theme_mygraphs() +
+  theme(
+    legend.position = "bottom"
+  )
+```
+
+```{r}
+station_missing_income <- model_data %>%
+  filter(is.na(median_incomeE)) %>%
+  count(borough, station_complex_id,
+        name = "Missing_Observations") %>%
+  group_by(borough) %>%
+  slice_max(
+    Missing_Observations,
+    n = 5,
+    with_ties = FALSE
+  ) %>%
+  ungroup()
+
+ggplot(
+  station_missing_income,
+  aes(
+    x = reorder(
+      paste(borough, station_complex_id),
+      Missing_Observations
+    ),
+    y = Missing_Observations,
+    fill = borough
+  )
+) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Stations with the Most Missing Income Observations",
+    x = "Borough and Station",
+    y = "Missing Observations"
+  ) +
+  theme_mygraphs() +
+  theme(
+    legend.position = "bottom"
+  )
+```
+
+
 
 Join the Census tracts to corresponding neighborhoods using GEOID
 Create one specific location point for each station
@@ -916,6 +1212,14 @@ model_data %>%
   ggplot(aes(x = median_incomeE)) +
   geom_density(na.rm = TRUE) +
   labs(title = "Distribution of Median Household Income", x = "Median Household Income ($)", y = "Density")
+```
+
+```{r simon-plot-with-theme}
+model_data %>%
+  ggplot(aes(x = median_incomeE)) +
+  geom_density(na.rm = TRUE) +
+  labs(title = "Distribution of Median Household Income", x = "Median Household Income ($)", y = "Density")  +
+  theme_mygraphs()
 ```
 
 ```{r}
