@@ -292,14 +292,18 @@ model_data <- model_data %>%
 ```{r}
 colSums(is.na(model_data))
 ```
+```{r}
+model_data %>%
+  ggplot(aes(x = median_incomeE)) +
+  geom_density(na.rm = TRUE) +
+  labs(title = "Distribution of Median Household Income", x = "Median Household Income ($)", y = "Density")
+```
 
 ```{r}
 set.seed(6101)
 lr_data <- model_data
 
 # Stratified 80/20 train-test split
-set.seed(123)
-
 train_data <- lr_data %>%
   group_by(borough, day_of_week) %>%
   slice_sample(prop = 0.8) %>%
