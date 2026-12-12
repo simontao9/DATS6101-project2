@@ -89,26 +89,6 @@ theme_mygraphs <- function(base_size = 12,
 }
 ```
 
-# Introduction
-
-# Data Source and Description 
-
-## MTA Data 
-
-## Census Data 
-
-# Exploratory Data Analysis
-
-## Data Quality and Cleaning
-
-# Linear Regression 
-
-# Logistic Regression 
-
-# Decision Trees 
-
-# Conclusions
-
 **MTA Data**
 ```{r, include=FALSE}
 # project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
@@ -368,18 +348,242 @@ model_data <- project %>%
   )
 ```
 
-```{r first_glance_at_model_data, include=FALSE}
-str(model_data)
+# Introduction
 
-# Number of unique stations
-n_distinct(model_data$station_complex_id)
+## Questions of Interest
 
-# Number of unique neighborhoods
-n_distinct(model_data$NTAName)
+The questions that guided the analysis in Project 2 were the following: 
 
-# Number of unique census tracts
-n_distinct(model_data$GEOID)
+- Can we predict hourly ridership at NYC subway stations in September 2024 using time, day, and borough characteristics?
 
-# Summary statistics table
+- Can we predict and classify stations according to ridership patterns (high, medium, low) and identify which variables are most useful for identifying these categories?
+
+- Can we use 2024 ridership data and demographic data to predict what borough a station is in?
+
+# Data Source and Description 
+This project combines two sources of data. The first, Metropolitan Transportation Authority Data of the New York City Transportation system. The second, is the US Census data (**pending details to be added here**)
+
+## MTA Data 
+
+The same MTA data was used in Project 2 as in Project 1. 
+The collection was undertaken by the MTA: OMNY and MetroCard swipes and taps on entry to MTA system (stations, buses, etc)
+Data cleaned to remove duplication and uses on partner agencies (PATH, etc.) 
+
+
+## Census Data 
+
+
+## Data Joining Portion 
+
+### Main Variables of Analysis
+
+**These are all the variables in the model_data dataset**. Considering the removal of some of them since they are too many. 
+
+| Data Label | Data Type | Data Description |
+|:---|:---|:---|
+| timestamp | POSIXct (Date-Time) | Date and time associated with each ridership observation. |
+| station_complex_id | Factor (424 levels) | Unique identifier assigned to each subway station complex. |
+| station_complex | Character | Name of the subway station complex, including associated subway lines. |
+| borough | Factor (4 levels) | New York City borough in which the subway station is located. |
+| hour | Integer | Hour of the day when the ridership observation was recorded (0–23). |
+| day_of_week | Ordered Factor (7 levels) | Day of the week, ordered Sunday through Saturday. |
+| day_type | Factor (2 levels) | Indicates whether the observation occurred on a weekday or weekend. |
+| time_of_day | Factor (4 levels) | Categorizes observations into four periods of the day. |
+| commute_type | Factor (3 levels) | Categorizes observations according to commute period or travel pattern. |
+| GEOID | Character | 11-digit Census geographic identifier associated with the station's geographic area. |
+| NTAName | Character | Name of the Neighborhood Tabulation Area associated with the station. |
+| populationE | Numeric | Estimated population of the geographic area surrounding the station. |
+| median_incomeE | Numeric | Estimated median household income of the geographic area, in U.S. dollars. |
+| ridership | Numeric | Subway ridership associated with the station and corresponding time period. |
+| ridership_category | Factor (3 levels) | Categorizes ridership into Low, Medium, and High. |
+
+
+# Exploratory Data Analysis
+
+There are `r n_distinct(model_data$station_complex_id)` unique stations.
+
+There are `r n_distinct(model_data$NTAName)` unique neighborhoods.
+
+There are `r n_distinct(model_data$GEOID)` unique census tracts.
+
+
+```{r Summary Statistics Joined Data, echo=FALSE}
 xkablesummary (model_data, title = "Summary Statistics for Joined Data")
 ```
+
+## Data Quality and Cleaning
+
+```{r Missing Income Borough, echo=FALSE}
+missing_income_by_borough <- model_data %>%
+  group_by(borough) %>%
+  summarise(
+    Total_Observations = n(),
+    Missing_Income = sum(is.na(median_incomeE)),
+    Percentage_Missing = round(
+      Missing_Income / Total_Observations * 100, 2
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(Missing_Income))
+
+knitr::kable(
+  missing_income_by_borough,
+  caption = "Missing Median Household Income by Borough"
+)
+
+ggplot(
+  missing_income_by_borough,
+  aes(x = reorder(borough, Missing_Income),
+      y = Missing_Income)
+) +
+  geom_col(fill = "#176B5B", width = 0.7) +
+  geom_text(
+    aes(
+      label = paste0(
+        scales::comma(Missing_Income),
+        " (", Percentage_Missing, "%)"
+      )
+    ),
+    hjust = -0.1,
+    size = 3.5
+  ) +
+  coord_flip() +
+  scale_y_continuous(
+    labels = scales::comma,
+    expand = expansion(mult = c(0, 0.2))
+  ) +
+  labs(
+    title = "Missing Median Household Income by Borough",
+    subtitle = "Number and percentage of observations with missing income",
+    x = NULL,
+    y = "Missing Observations"
+  ) +
+  theme_mygraphs()
+```
+
+
+
+```{r Zero Population Borough, echo=FALSE}
+zero_population_by_borough <- model_data %>%
+  group_by(borough) %>%
+  summarise(
+    Total_Observations = n(),
+    Zero_Population = sum(populationE == 0, na.rm = TRUE),
+    Percentage_Zero = round(
+      Zero_Population / Total_Observations * 100, 2
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(Zero_Population))
+
+knitr::kable(
+  zero_population_by_borough,
+  caption = "Zero Population Observations by Borough"
+)
+
+ggplot(
+  zero_population_by_borough,
+  aes(x = reorder(borough, Zero_Population),
+      y = Zero_Population)
+) +
+  geom_col(fill = "#B5C83E", width = 0.7) +
+  geom_text(
+    aes(
+      label = paste0(
+        scales::comma(Zero_Population),
+        " (", Percentage_Zero, "%)"
+      )
+    ),
+    hjust = -0.1,
+    size = 3.5
+  ) +
+  coord_flip() +
+  scale_y_continuous(
+    labels = scales::comma,
+    expand = expansion(mult = c(0, 0.2))
+  ) +
+  labs(
+    title = "Zero Population Observations by Borough",
+    subtitle = "Number and percentage of observations with zero population",
+    x = NULL,
+    y = "Zero Population Observations"
+  ) +
+  theme_mygraphs()
+```
+
+```{r Table Missing Data, echo=FALSE}
+model_data %>%
+  summarise(
+    Total_Observations = n(),
+    Missing_Income = sum(is.na(median_incomeE)),
+    Zero_Population = sum(populationE == 0, na.rm = TRUE),
+    Both = sum(
+      is.na(median_incomeE) & populationE == 0,
+      na.rm = TRUE
+    ),
+    Missing_Income_Only = sum(
+      is.na(median_incomeE) & populationE != 0,
+      na.rm = TRUE
+    ),
+    Zero_Population_Only = sum(
+      !is.na(median_incomeE) & populationE == 0,
+      na.rm = TRUE
+    )
+  )
+```
+
+```{r Graph Data Quality, echo=FALSE}
+data_quality <- model_data %>%
+  mutate(
+    Data_Status = case_when(
+      is.na(median_incomeE) & populationE == 0 ~
+        "Missing Income & Zero Population",
+
+      is.na(median_incomeE) ~
+        "Missing Income Only",
+
+      populationE == 0 ~
+        "Zero Population Only",
+
+      TRUE ~ "Neither"
+    )
+  ) %>%
+  count(borough, Data_Status)
+
+ggplot(
+  data_quality,
+  aes(
+    x = borough,
+    y = n,
+    fill = Data_Status
+  )
+) +
+  geom_col(position = "stack") +
+  scale_fill_manual(
+    values = c(
+      "Missing Income & Zero Population" = "#B5C83E",
+      "Missing Income Only" = "#176B5B",
+      "Zero Population Only" = "#008C7A",
+      "Neither" = "#D9D9D9"
+    )
+  ) +
+  labs(
+    title = "Data Issues by Borough",
+    subtitle = "Overlap between missing income and zero population",
+    x = "Borough",
+    y = "Number of Observations",
+    fill = "Data Status"
+  ) +
+  theme_mygraphs() +
+  theme(
+    legend.position = "bottom"
+  )
+```
+
+# Linear Regression 
+
+# Logistic Regression 
+
+# Decision Trees 
+
+# Conclusions
