@@ -1,0 +1,214 @@
+# Decision Tree Classification
+
+Can ridership data and demographic characteristics accurately predict which NYC borough a subway station belongs to? Using the same 80-20 train-test data split used in earlier models, classification trees were made to try and answer this question. 
+
+**Model 1 - Commute Period and Ridership**
+
+The first model tests whether subway ridership and activity during commuting and non-commuting periods can be used to identify subway stations by borough. At 44% accuracy, the model is poor at identifying subway stations.
+
+```{r}
+set.seed(1)
+
+borough_tree <- rpart(
+  borough ~ commute_type + ridership,
+  data = train_data,
+  method = "class",
+  control = rpart.control(
+    maxdepth = 4,
+    minsplit = 20,
+    minbucket = 7,
+    cp = 0.001,
+    xval = 10
+  )
+)
+rpart.plot(
+  borough_tree,
+  type = 3,
+  extra = 104,
+  fallen.leaves = TRUE,
+  main = "Classification Tree Predicting Borough with Commuting Periods and Subway Ridership"
+)
+
+borough_predictions <- predict(
+  borough_tree,
+  newdata = test_data,
+  type = "class"
+)
+borough_confusion <- table(
+  Actual = test_data$borough,
+  Predicted = borough_predictions
+)
+
+borough_confusion
+
+borough_accuracy <- mean(
+  borough_predictions == test_data$borough
+)
+
+borough_accuracy
+printcp(borough_tree)
+```
+**Model 2 - Commute Period, Ridership, Median Income**
+
+By adding in median income as a predictor, the model's accuracy improved to around 55%. 
+
+```{r}
+set.seed(1)
+
+borough_tree2 <- rpart(
+  borough ~ commute_type + ridership + median_incomeE,
+  data = train_data,
+  method = "class",
+  control = rpart.control(
+    maxdepth = 4,
+    minsplit = 20,
+    minbucket = 7,
+    cp = 0.001,
+    xval = 10
+  )
+)
+rpart.plot(
+  borough_tree2,
+  type = 3,
+  extra = 104,
+  fallen.leaves = TRUE,
+  main = "Classification Tree Predicting Borough with Median Income"
+)
+
+borough_predictions2 <- predict(
+  borough_tree2,
+  newdata = test_data,
+  type = "class"
+)
+borough_confusion2 <- table(
+  Actual = test_data$borough,
+  Predicted = borough_predictions2
+)
+
+borough_confusion2
+
+borough_accuracy2 <- mean(
+  borough_predictions2 == test_data$borough
+)
+
+borough_accuracy2
+printcp(borough_tree2)
+```
+**Model 3 - Commute Period, Ridership, Population**
+
+Model 3 includes the estimated population of the area near a subway station with commuting period and ridership information. The accuracy improved from Model 1 to around 53% but overall the model remains poor at predicting what borough a subway station is in.
+
+```{r}
+set.seed(1)
+
+borough_tree3 <- rpart(
+  borough ~ commute_type + ridership + populationE,
+  data = train_data,
+  method = "class",
+  control = rpart.control(
+    maxdepth = 4,
+    minsplit = 20,
+    minbucket = 7,
+    cp = 0.001,
+    xval = 10
+  )
+)
+rpart.plot(
+  borough_tree3,
+  type = 3,
+  extra = 104,
+  fallen.leaves = TRUE,
+  main = "Classification Tree Predicting Borough with Population"
+)
+
+borough_predictions3 <- predict(
+  borough_tree3,
+  newdata = test_data,
+  type = "class"
+)
+borough_confusion3 <- table(
+  Actual = test_data$borough,
+  Predicted = borough_predictions3
+)
+
+borough_confusion3
+
+borough_accuracy3 <- mean(
+  borough_predictions == test_data$borough
+)
+
+borough_accuracy3
+printcp(borough_tree3)
+```
+**Model 4 - Queens-specific Predictions**
+
+Because when population and median income are both used as predictors, the model does not use ridership or commuting periods as predictors and the model also does not take Queens into consideration. A model specifically looking at Queens was built to determine if a model could identify stations in Queens. The Queens-specific model had a higher accuracy and precision but the recall remained low, indicating that the model is poor in identifying subway stations actually in Queens.
+
+```{r}
+train_data <- train_data %>%
+  mutate(queens = factor(ifelse(borough == "Queens",
+                                "Queens", "Not Queens")))
+
+test_data <- test_data %>%
+  mutate(queens = factor(ifelse(borough == "Queens",
+                                "Queens", "Not Queens")))
+
+set.seed(4)
+
+queens_tree <- rpart(
+  queens ~ day_of_week +
+    time_of_day + populationE + median_incomeE,
+  data = train_data,
+  method = "class",
+  control = rpart.control(
+    maxdepth = 4,
+    minsplit = 20,
+    minbucket = 7,
+    cp = 0.001,
+    xval = 10
+  )
+)
+rpart.plot(
+  queens_tree,
+  type = 3,
+  extra = 104,
+  fallen.leaves = TRUE,
+  main = "Classification Tree Predicting Queens Stations"
+)
+
+queens_predictions <- predict(
+  queens_tree,
+  newdata = test_data,
+  type = "class"
+)
+
+queens_confusion <- table(
+  Actual = test_data$queens,
+  Predicted = queens_predictions
+)
+
+queens_confusion
+
+queens_accuracy <- mean(
+  queens_predictions == test_data$queens
+)
+queens_accuracy
+
+queens_precision <- queens_confusion["Queens", "Queens"] /
+  sum(queens_confusion[, "Queens"])
+
+queens_recall <- queens_confusion["Queens", "Queens"] /
+  sum(queens_confusion["Queens", ])
+
+queens_precision
+queens_recall
+
+data.frame(
+  Metric = c("Accuracy", "Precision", "Recall"),
+  Score = c(
+    queens_accuracy,
+    queens_precision,
+    queens_recall
+  )
+)
+```
