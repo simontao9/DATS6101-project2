@@ -1568,7 +1568,18 @@ NA_census_logit_model <- multinom(
   trace = FALSE
 )
 summary(NA_census_logit_model)
+
 ```
+
+## OMG 
+```{r}
+library(VGAM)
+test_census_3 <- vglm(  ridership_category ~ hour + day_of_week + borough + population_scaled + income_scaled, 
+                 multinomial, data = train_census)
+summary(test_census_3)
+```
+
+
 
 #### Accuracy Models
 ```{r NA_accuracy_model}
@@ -1741,3 +1752,93 @@ range(se_model3)
 
 summary(NA_census_logit_model)$standard.errors
 ```
+
+
+```{r}
+# Extract confusion matrix
+cm <- confusion3$table
+
+# Calculate relevant statistics
+confusion_summary <- data.frame(
+  Category = c("Low", "Medium", "High"),
+
+  Correct_Predictions = diag(cm),
+
+  Actual_Observations = colSums(cm),
+
+  Sensitivity = diag(cm) / colSums(cm)
+)
+
+# Add percentages
+confusion_summary <- confusion_summary %>%
+  mutate(
+    Sensitivity = scales::percent(
+      Sensitivity,
+      accuracy = 0.1
+    )
+  )
+
+# Create table
+confusion_summary %>%
+  knitr::kable(
+    caption = "Classification Performance by Ridership Category",
+    col.names = c(
+      "Ridership Category",
+      "Correct Predictions",
+      "Actual Observations",
+      "Sensitivity"
+    ),
+    align = "lccc"
+  ) %>%
+  kableExtra::kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = FALSE,
+    position = "center"
+  )
+
+```
+
+```{r}
+geo_summary <- summary(NA_census_logit_model)$coefficients
+
+borough_vars <- c(
+  "boroughBrooklyn",
+  "boroughManhattan",
+  "boroughQueens"
+)
+
+geo_interpretation <- data.frame(
+  Borough = c("Brooklyn", "Manhattan", "Queens"),
+
+  Medium = exp(
+    geo_summary["Medium", borough_vars]
+  ),
+
+  High = exp(
+    geo_summary["High", borough_vars]
+  )
+)
+
+geo_interpretation %>%
+  mutate(
+    Medium = round(Medium, 2),
+    High = round(High, 2)
+  ) %>%
+  knitr::kable(
+    caption = "Geographic Differences in Ridership Classification",
+    col.names = c(
+      "Borough",
+      "Medium vs. Low (Odds Ratio)",
+      "High vs. Low (Odds Ratio)"
+    ),
+    align = "lcc"
+  ) %>%
+  kableExtra::kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = FALSE,
+    position = "center"
+  )
+```
+
+
+
