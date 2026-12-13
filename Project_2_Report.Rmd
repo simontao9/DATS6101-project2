@@ -364,7 +364,7 @@ The questions that guided the analysis in Project 2 were the following:
 
 # Data Source and Description 
 
-This project combines two sources of data. The first, Metropolitan Transportation Authority Data of the New York City Transportation system. The second, is the US Census data (**pending details to be added here**)
+This project combines two sources of data. The first, Metropolitan Transportation Authority Data of the New York City Transportation system. The second, is the US Census data.
 
 ## MTA Data 
 
@@ -589,7 +589,568 @@ To answer our question of “Can we predict hourly ridership at NYC subway stati
 
 Before building our linear regression models, we first needed to prepare the data. We performed a stratified 80/20 train-test split on our data so that we could train the model while also evaluating how well it performed. After more investigation, we also discovered that there were 2,501 missing observations for the expected median income variable. Since income is generally a right-skewed variable and the density plot showed the same thing for our data, we performed median imputation to fill in the missing data. We decided to use the median instead of the mean because it is more robust to skew. To avoid data leakage in the model, the median of the income variable was imputed only using the training data.
 
+To put into perspective, first the graph below illustrates the overall distribution of station-hour ridership, followed by a logarithmic transformation to better understand the distribution.
+
+```{r graph_distribution_of_ridership}
+ggplot(model_data, aes(x = ridership)) +
+  geom_histogram(
+    bins = 50,
+    fill = "#176B5B",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Station-Hour Ridership",
+    x = "Ridership",
+    y = "Frequency"
+  ) +
+  theme_mygraphs()
+
+# With LOG 
+ggplot(model_data, aes(x = log(ridership))) +
+  geom_histogram(
+    bins = 50,
+    fill = "#176B5B",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Log-Transformed Ridership",
+    x = "Log(Ridership)",
+    y = "Frequency"
+  ) +
+  theme_mygraphs()
+```
+
 # Logistic Regression 
+
+```{r setting_up_log_reg, include=FALSE}
+log_reg_data <- model_data %>%
+  filter(
+    !is.na(ridership),
+    !is.na(station_complex_id),
+    !is.na(hour),
+    !is.na(day_of_week),
+    !is.na(borough),
+    !is.na(populationE)
+  )
+```
+
+
+```{r splitting_train_test, include=FALSE}
+set.seed(6101)
+
+# Split by station so no station appears in both sets
+station_ids    <- unique(log_reg_data$station_complex_id)
+train_stations <- sample(station_ids, size = floor(0.8 * length(station_ids)))
+
+train_class <- log_reg_data %>%
+  filter(station_complex_id %in% train_stations)
+
+test_class <- log_reg_data %>%
+  filter(!station_complex_id %in% train_stations)
+
+# Creating ridership categories using training data
+cutoffs <- quantile(
+  train_class$ridership,
+  probs = c(1/3, 2/3)
+)
+
+make_category <- function(x, cutoffs) {
+  factor(
+    case_when(
+      x <= cutoffs[1] ~ "Low",
+      x <= cutoffs[2] ~ "Medium",
+      TRUE ~ "High"
+    ),
+    levels = c("Low", "Medium", "High")
+  )
+}
+
+train_class$ridership_category <- make_category(
+  train_class$ridership, cutoffs
+)
+
+test_class$ridership_category <- make_category(
+  test_class$ridership, cutoffs
+)
+```
+
+As well as doing a linear regression, this project decided to examine ridership as a categorical dependent variable consisting of three ridership categories. The main question guiding this was can we classify subway stations into low, medium, and high ridership stations based on their geographic and socioeconomic characteristics? The low medium and high categories were simply based off percentiles, the 33rd and 67th of ridership in the training dataset. Observations below or equal to the first cutoff were classified as low ridership, observations above the first cutoff and below or equal to the second cutoff were classified as medium ridership, and observations above the second cutoff were classified as high ridership.
+
+```{r table_data, echo=FALSE}
+class_distribution <- bind_rows(
+  train_class %>%
+    count(ridership_category) %>%
+    mutate(Dataset = "Training"),
+
+  test_class %>%
+    count(ridership_category) %>%
+    mutate(Dataset = "Testing")
+) %>%
+  group_by(Dataset) %>%
+  mutate(
+    Percentage = round(n / sum(n) * 100, 1)
+  ) %>%
+  ungroup() %>%
+  select(
+    Dataset,
+    Category = ridership_category,
+    Count = n,
+    Percentage
+  )
+
+kable(
+  class_distribution,
+  caption = "Distribution of Ridership Categories",
+  col.names = c("Dataset", "Ridership Category",
+                "Observations", "Percentage (%)"),
+  align = "lccc"
+) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = FALSE,
+    position = "center"
+  )
+```
+
+#### Why a multinomial logistic regression over an ordinal logistic regression?
+
+Although the three ridership categories do have a natural ordering, multinomial logistic regression was chosen as the method over ordinal logistic regression because it does not impose the proportional odds assumption. Ordinal logistic regression assumes that the relationship between explanatory variables and cumulative odds remains consistent across the different category thresholds. However, the factors associated with distinguishing medium ridership from low ridership could differ from those associated with distinguishing high ridership from low ridership, so a multinomial regression was chosen. 
+
+#### Training and Testing Data 
+
+To evaluate model performance on observations not used during model estimation, the dataset was divided into training and testing samples using an 80/20 split.
+
+As in the linear regression, the split was performed at the station complex level rather than randomly across individual observations. This ensured that all observations belonging to a particular station complex were assigned exclusively to either the training or testing dataset and reduces the possibility of information leakage.
+
+### Model 1: Temporal Characteristics
+
+- Does the hour of the day help predict ridership?
+- Does the day of the week help predict ridership?
+- Are certain hours more likely to fall into the high-ridership category?
+$$
+\text{Ridership Category} \sim
+\text{Hour} + \text{Day of Week}
+$$
+$$
+\begin{aligned}
+\hat{P}(Y=k \mid X) = f(&\text{Hour},\ \text{Day of Week})
+\end{aligned}
+$$
+```{r base_model, echo=FALSE}
+base_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week,
+  data = train_class,
+  trace = FALSE
+)
+
+summary(base_logit_model)
+```
+
+### Model 2: Adding Geographic Characteristics
+
+$$
+\text{Ridership Category} \sim
+\text{Hour} + \text{Day of Week} + \text{Borough}
+$$
+```{r geo_model, echo=FALSE}
+geo_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week + borough,
+  data = train_class,
+  trace = FALSE
+)
+
+summary(geo_logit_model)
+```
+
+Comparing the two models: 
+```{r comparison_full_sample_model, echo=FALSE}
+pred1_full <- predict( base_logit_model,newdata = test_class)
+
+pred2_full <- predict(geo_logit_model, newdata = test_class)
+
+full_accuracy <- data.frame(
+  Model = c(
+    "Model 1: Time and Day",
+    "Model 2: Time, Day and Borough"
+  ),
+  Accuracy = c(
+    mean(pred1_full == test_class$ridership_category),
+    mean(pred2_full == test_class$ridership_category)
+  )
+)
+
+full_accuracy %>%
+  mutate(Accuracy = scales::percent(Accuracy))
+```
+
+### Model 3: Adding Census Data 
+$$
+\begin{aligned}
+\text{Ridership Category} \sim {} &
+\text{Hour} + \text{Day of Week} \ \text{Borough} + \text{Population} \ + \text{Median Household Income}
+\end{aligned}
+$$
+$$
+\begin{aligned}
+\hat{P}(Y=k \mid X) = f(&\text{Hour},\ \text{Day of Week},\ \text{Borough},\ \text{Population},\ \text{Median Household Income})
+\end{aligned}
+$$
+$$
+\boxed{
+\hat{P}(Y=k \mid X)=
+\frac{\exp(X\hat{\beta}_k)}
+{\displaystyle\sum_{j=1}^{3}\exp(X\hat{\beta}_j)}
+}
+$$
+Where:
+- $Y$ = Ridership category (Low, Medium, High)
+- $k$ = Ridership category being predicted
+- $X$ = Explanatory variables included in the model
+- $\hat{\beta}_k$ = Estimated coefficients for category $k$
+
+Median household income contained missing observations, rather than imputing missing income values, a separate income-complete sample was created by removing observations without median household income estimates. The table below shows the resulting sample sizes. 
+
+```{r removing_missing_income_sample, include=FALSE}
+train_census <- train_class %>%
+  filter(!is.na(median_incomeE))
+
+test_census <- test_class %>%
+  filter(!is.na(median_incomeE))
+```
+
+```{r table_sample_size_difference, echo=FALSE}
+data.frame(
+  Dataset = c("Training", "Testing"),
+  Original_Observations = c(
+    nrow(train_class),
+    nrow(test_class)
+  ),
+  Income_Sample_WO_NA = c(
+    nrow(train_census),
+    nrow(test_census)
+  ),
+  Removed = c(
+    nrow(train_class) - nrow(train_census),
+    nrow(test_class) - nrow(test_census)
+  )
+)%>%
+  knitr::kable(
+    caption = "Observations Before and After Removing Missing Income Values",
+    col.names = c(
+      "Dataset",
+      "Original Observations",
+      "Income Sample (Without NA)",
+      "Removed"
+    ),
+    align = "lrrr"
+  )
+```
+
+For a consistent comparison, all three regression models were re-estimated using the income-complete sample. 
+
+
+
+```{r standardize, include=FALSE}
+# Only with training data
+pop_mean <- mean(train_census$populationE)
+pop_sd <- sd(train_census$populationE)
+
+income_mean <- mean(train_census$median_incomeE)
+income_sd <- sd(train_census$median_incomeE)
+
+# Standardizing census variables
+standardize_census <- function(data) {
+  data %>%
+    mutate(
+      population_scaled = (populationE - pop_mean) / pop_sd,
+      income_scaled = (median_incomeE - income_mean) / income_sd
+    )
+}
+
+train_census <- standardize_census(train_census)
+test_census <- standardize_census(test_census)
+```
+
+### Model 1: Re-estimated 
+
+```{r NA_base_model, echo=FALSE}
+NA_base_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week,
+  data = train_census,
+  trace = FALSE
+)
+
+summary(NA_base_logit_model)
+```
+
+### Model 2: Re-estimated 
+
+```{r NA_geo_model, echo=FALSE}
+NA_geo_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week + borough,
+  data = train_census,
+  trace = FALSE
+)
+
+summary(NA_geo_logit_model)
+```
+
+### Model 3
+
+```{r NA_census_model, echo=FALSE}
+NA_census_logit_model <- multinom(
+  ridership_category ~ hour + day_of_week + borough + population_scaled + income_scaled,
+  data = train_census,
+  trace = FALSE
+)
+summary(NA_census_logit_model)
+
+```
+
+#### Accuracy Models
+```{r NA_accuracy_model, include=FALSE}
+pred1_sample <- predict(NA_base_logit_model,newdata = test_census)
+
+pred2_sample <- predict(NA_geo_logit_model, newdata = test_census)
+
+pred3_sample <- predict(NA_census_logit_model,newdata = test_census)
+
+sample_accuracy <- data.frame(
+  Model = c(
+    "Model 1: Time and Day",
+    "Model 2: Time, Day and Borough",
+    "Model 3: Time, Day, Borough and Census"
+  ),
+  Accuracy = c(
+    mean(pred1_sample == test_census$ridership_category),
+    mean(pred2_sample == test_census$ridership_category),
+    mean(pred3_sample == test_census$ridership_category)
+  )
+)
+
+sample_accuracy %>%
+  mutate(Accuracy = scales::percent(Accuracy))
+```
+
+```{r accuracy_comparison, echo=FALSE}
+accuracy_comparison <- bind_rows(
+  full_accuracy %>%
+    mutate(Sample = "Full sample"),
+
+  sample_accuracy %>%
+    mutate(Sample = "Income-complete sample")
+) %>%
+  select(Sample, Model, Accuracy)
+
+accuracy_comparison %>%
+  mutate(
+    Accuracy = scales::percent(Accuracy, accuracy = 0.1)
+  ) %>%
+  kable(
+    caption = "Comparison of Multinomial Logistic Regression Models",
+    col.names = c("Sample", "Model", "Testing Accuracy"),
+    align = "llc"
+  ) %>%
+  kable_styling(
+    bootstrap_options = "striped",
+    full_width = FALSE,
+    position = "center"
+  )
+```
+
+
+
+#### Confusion Matrix
+```{r confusion_matrix, echo=FALSE}
+confusion1 <- confusionMatrix(
+  pred1_sample,
+  reference = test_census$ridership_category
+)
+
+confusion2 <- confusionMatrix(
+  pred2_sample,
+  reference = test_census$ridership_category
+)
+
+confusion3 <- confusionMatrix(
+  pred3_sample,
+  reference = test_census$ridership_category
+)
+
+confusion1
+confusion2
+confusion3
+```
+
+### Odds Ratio
+```{r odds_ratio, echo=FALSE}
+expcoeff <- exp(coef(NA_census_logit_model))
+expcoeff
+# Taking low as the reference category
+```
+
+### Predicted Probabilities
+```{r predicted_prob, echo=FALSE}
+predicted_probabilities <- predict(
+  NA_census_logit_model,
+  newdata = test_census,
+  type = "probs"
+)
+
+head(predicted_probabilities)
+```
+
+
+
+### Model Fit Comparison
+```{r table_comparing_models, echo=FALSE}
+model_comparison <- data.frame(
+  Model = c(
+    "Model 1: Time + Day",
+    "Model 2: + Borough",
+    "Model 3: + Census"
+  ),
+  Residual_Deviance = c(
+    deviance(NA_base_logit_model),
+    deviance(NA_geo_logit_model),
+    deviance(NA_census_logit_model)
+  ),
+  AIC = c(
+    AIC(NA_base_logit_model),
+    AIC(NA_geo_logit_model),
+    AIC(NA_census_logit_model)
+  )
+)
+
+kable(
+  model_comparison,
+  caption = "Model Fit Comparison",
+  col.names = c(
+    "Model",
+    "Residual Deviance",
+    "AIC"
+  ),
+  digits = 2,
+  align = "lcc"
+) %>%
+  kable_styling(
+    bootstrap_options = "striped",
+    full_width = FALSE,
+    position = "center"
+  )
+```
+
+```{r graph_accuracy, echo=FALSE}
+ggplot(
+  sample_accuracy,
+  aes(x = Model, y = Accuracy, fill = Model)
+) +
+  geom_col(width = 0.7) +
+  geom_text(
+    aes(label = scales::percent(Accuracy, accuracy = 0.1)),
+    position = position_stack(vjust = 0.5),
+    color = "white",
+    size = 3,
+    fontface = "bold"
+  )  +
+  scale_fill_manual(values = c(
+    "#176B5B",
+    "#008C7A",
+    "#B5C83E"
+  )) +
+  scale_y_continuous(
+    limits = c(0, 1),
+    labels = scales::percent
+  ) +
+  labs(
+    title = "Comparison of Multinomial Logistic Regression Models",
+    x = NULL,
+    y = "Testing Accuracy"
+  ) +
+  theme_mygraphs() +
+  theme(
+    axis.text.x = element_text(angle = 15, hjust = 1),
+    legend.position = "none"
+  )
+```
+
+```{r, echo=FALSE}
+# Extract confusion matrix
+cm <- confusion3$table
+
+# Calculate relevant statistics
+confusion_summary <- data.frame(
+  Category = c("Low", "Medium", "High"),
+
+  Correct_Predictions = diag(cm),
+
+  Actual_Observations = colSums(cm),
+
+  Sensitivity = diag(cm) / colSums(cm))
+
+confusion_summary <- confusion_summary %>%
+  mutate(
+    Sensitivity = scales::percent(
+      Sensitivity,
+      accuracy = 0.1))
+
+confusion_summary %>%
+  knitr::kable(
+    caption = "Classification Performance by Ridership Category",
+    col.names = c(
+      "Ridership Category",
+      "Correct Predictions",
+      "Actual Observations",
+      "Sensitivity"
+    ),
+    align = "lccc"
+  ) %>%
+  kableExtra::kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = FALSE,
+    position = "center")
+
+```
+
+```{r, echo=FALSE}
+geo_summary <- summary(NA_census_logit_model)$coefficients
+
+borough_vars <- c(
+  "boroughBrooklyn",
+  "boroughManhattan",
+  "boroughQueens")
+
+geo_interpretation <- data.frame(
+  Borough = c("Brooklyn", "Manhattan", "Queens"),
+
+  Medium = exp(
+    geo_summary["Medium", borough_vars]
+  ),
+
+  High = exp(
+    geo_summary["High", borough_vars]
+  )
+)
+
+geo_interpretation %>%
+  mutate(
+    Medium = round(Medium, 2),
+    High = round(High, 2)
+  ) %>%
+  knitr::kable(
+    caption = "Geographic Differences in Ridership Classification",
+    col.names = c(
+      "Borough",
+      "Medium vs. Low (Odds Ratio)",
+      "High vs. Low (Odds Ratio)"
+    ),
+    align = "lcc"
+  ) %>%
+  kableExtra::kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = FALSE,
+    position = "center")
+```
 
 # Decision Trees 
 

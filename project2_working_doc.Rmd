@@ -210,7 +210,7 @@ time_summary
 # census_api_key("e90ad13b47a47b05e58173ad52fcf6d5c9a388b6", install = TRUE, overwrite = TRUE) ### Simon
 # THEN RUN IN CONSOLE --> readRenviron("~/.Renviron")
 
-# census_api_key("x", install = TRUE, overwrite = TRUE) ### Lera
+#census_api_key("x", install = TRUE, overwrite = TRUE) ### Lera
 # THEN RUN IN CONSOLE --> readRenviron("~/.Renviron")
 
 ```

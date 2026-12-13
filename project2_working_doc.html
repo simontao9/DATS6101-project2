@@ -732,7 +732,7 @@ time_summary</code></pre>
 <pre class="r"><code># census_api_key(&quot;e90ad13b47a47b05e58173ad52fcf6d5c9a388b6&quot;, install = TRUE, overwrite = TRUE) ### Simon
 # THEN RUN IN CONSOLE --&gt; readRenviron(&quot;~/.Renviron&quot;)
 
-# census_api_key(&quot;x&quot;, install = TRUE, overwrite = TRUE) ### Lera
+#census_api_key(&quot;x&quot;, install = TRUE, overwrite = TRUE) ### Lera
 # THEN RUN IN CONSOLE --&gt; readRenviron(&quot;~/.Renviron&quot;)</code></pre>
 <pre class="r"><code># Our chosen census variables for the model
 census_variables &lt;- c(
@@ -5350,6 +5350,111 @@ summary(NA_census_logit_model)</code></pre>
 ## Residual Deviance: 79619.07 
 ## AIC: 79759.07</code></pre>
 </div>
+</div>
+<div id="omg" class="section level2">
+<h2>OMG</h2>
+<pre class="r"><code>library(VGAM)</code></pre>
+<pre><code>## Loading required package: stats4</code></pre>
+<pre><code>## Loading required package: splines</code></pre>
+<pre><code>## 
+## Attaching package: &#39;VGAM&#39;</code></pre>
+<pre><code>## The following object is masked from &#39;package:caret&#39;:
+## 
+##     predictors</code></pre>
+<pre class="r"><code>test_census_3 &lt;- vglm(  ridership_category ~ hour + day_of_week + borough + population_scaled + income_scaled, 
+                 multinomial, data = train_census)
+summary(test_census_3)</code></pre>
+<pre><code>## 
+## Call:
+## vglm(formula = ridership_category ~ hour + day_of_week + borough + 
+##     population_scaled + income_scaled, family = multinomial, 
+##     data = train_census)
+## 
+## Coefficients: 
+##                     Estimate Std. Error z value Pr(&gt;|z|)    
+## (Intercept):1        5.55694    0.11425  48.640  &lt; 2e-16 ***
+## (Intercept):2        3.20926    0.11400  28.152  &lt; 2e-16 ***
+## hour1:1              1.58245    0.18679   8.472  &lt; 2e-16 ***
+## hour1:2              0.77227    0.19841   3.892 9.93e-05 ***
+## hour2:1              2.51344    0.25250   9.954  &lt; 2e-16 ***
+## hour2:2              0.97012    0.26890   3.608 0.000309 ***
+## hour3:1              4.14949    0.51078   8.124 4.52e-16 ***
+## hour3:2              2.07179    0.52414   3.953 7.73e-05 ***
+## hour4:1              2.02817    0.22589   8.979  &lt; 2e-16 ***
+## hour4:2              1.69785    0.23221   7.312 2.64e-13 ***
+## hour5:1             -1.17074    0.12817  -9.135  &lt; 2e-16 ***
+## hour5:2              0.43932    0.13020   3.374 0.000741 ***
+## hour6:1             -3.98363    0.11751 -33.900  &lt; 2e-16 ***
+## hour6:2             -1.47365    0.11476 -12.841  &lt; 2e-16 ***
+## hour7:1             -5.72363    0.12609 -45.393  &lt; 2e-16 ***
+## hour7:2             -2.93159    0.11599 -25.275  &lt; 2e-16 ***
+## hour8:1             -6.04962    0.13288 -45.527  &lt; 2e-16 ***
+## hour8:2             -2.83666    0.11528 -24.607  &lt; 2e-16 ***
+## hour9:1             -5.70523    0.13229 -43.125  &lt; 2e-16 ***
+## hour9:2             -2.21786    0.11374 -19.499  &lt; 2e-16 ***
+## hour10:1            -5.07498    0.12693 -39.983  &lt; 2e-16 ***
+## hour10:2            -1.71456    0.11363 -15.089  &lt; 2e-16 ***
+## hour11:1            -4.78887    0.12476 -38.384  &lt; 2e-16 ***
+## hour11:2            -1.53912    0.11382 -13.522  &lt; 2e-16 ***
+## hour12:1            -4.97140    0.12624 -39.380  &lt; 2e-16 ***
+## hour12:2            -1.63390    0.11367 -14.373  &lt; 2e-16 ***
+## hour13:1            -5.42258    0.13189 -41.116  &lt; 2e-16 ***
+## hour13:2            -1.81083    0.11345 -15.961  &lt; 2e-16 ***
+## hour14:1            -5.85786    0.13599 -43.074  &lt; 2e-16 ***
+## hour14:2            -2.19167    0.11361 -19.291  &lt; 2e-16 ***
+## hour15:1            -5.85776    0.13520 -43.326  &lt; 2e-16 ***
+## hour15:2            -2.25140    0.11371 -19.799  &lt; 2e-16 ***
+## hour16:1            -5.74666    0.13207 -43.512  &lt; 2e-16 ***
+## hour16:2            -2.30847    0.11389 -20.270  &lt; 2e-16 ***
+## hour17:1            -5.52363    0.12840 -43.018  &lt; 2e-16 ***
+## hour17:2            -2.25725    0.11394 -19.811  &lt; 2e-16 ***
+## hour18:1            -4.85007    0.12182 -39.815  &lt; 2e-16 ***
+## hour18:2            -1.91979    0.11398 -16.844  &lt; 2e-16 ***
+## hour19:1            -4.01795    0.11750 -34.195  &lt; 2e-16 ***
+## hour19:2            -1.50815    0.11472 -13.146  &lt; 2e-16 ***
+## hour20:1            -3.12512    0.11549 -27.059  &lt; 2e-16 ***
+## hour20:2            -1.18137    0.11658 -10.134  &lt; 2e-16 ***
+## hour21:1            -2.53647    0.11545 -21.971  &lt; 2e-16 ***
+## hour21:2            -1.01787    0.11857  -8.584  &lt; 2e-16 ***
+## hour22:1            -1.94710    0.11606 -16.777  &lt; 2e-16 ***
+## hour22:2            -0.98019    0.12164  -8.058 7.76e-16 ***
+## hour23:1            -1.19784    0.11969 -10.008  &lt; 2e-16 ***
+## hour23:2            -0.70401    0.12714  -5.537 3.07e-08 ***
+## day_of_weekMon:1    -1.37540    0.05784 -23.780  &lt; 2e-16 ***
+## day_of_weekMon:2    -0.73050    0.04652 -15.705  &lt; 2e-16 ***
+## day_of_weekTue:1    -1.52504    0.05817 -26.217  &lt; 2e-16 ***
+## day_of_weekTue:2    -0.80102    0.04644 -17.250  &lt; 2e-16 ***
+## day_of_weekWed:1    -1.55974    0.05818 -26.809  &lt; 2e-16 ***
+## day_of_weekWed:2    -0.83768    0.04645 -18.035  &lt; 2e-16 ***
+## day_of_weekThu:1    -1.62009    0.05835 -27.764  &lt; 2e-16 ***
+## day_of_weekThu:2    -0.85703    0.04641 -18.465  &lt; 2e-16 ***
+## day_of_weekFri:1    -1.73004    0.05887 -29.386  &lt; 2e-16 ***
+## day_of_weekFri:2    -0.81503    0.04625 -17.624  &lt; 2e-16 ***
+## day_of_weekSat:1    -0.54504    0.05720  -9.529  &lt; 2e-16 ***
+## day_of_weekSat:2    -0.22620    0.04746  -4.766 1.88e-06 ***
+## boroughBrooklyn:1   -0.57915    0.04737 -12.226  &lt; 2e-16 ***
+## boroughBrooklyn:2   -0.35384    0.03819  -9.266  &lt; 2e-16 ***
+## boroughManhattan:1  -2.68394    0.05932 -45.249  &lt; 2e-16 ***
+## boroughManhattan:2  -1.77873    0.04436 -40.095  &lt; 2e-16 ***
+## boroughQueens:1     -0.40515    0.05282  -7.670 1.72e-14 ***
+## boroughQueens:2     -0.76343    0.04353 -17.540  &lt; 2e-16 ***
+## population_scaled:1  0.01328    0.01658   0.801 0.423099    
+## population_scaled:2  0.08517    0.01252   6.802 1.03e-11 ***
+## income_scaled:1     -0.53508    0.01929 -27.741  &lt; 2e-16 ***
+## income_scaled:2     -0.40295    0.01405 -28.688  &lt; 2e-16 ***
+## ---
+## Signif. codes:  0 &#39;***&#39; 0.001 &#39;**&#39; 0.01 &#39;*&#39; 0.05 &#39;.&#39; 0.1 &#39; &#39; 1
+## 
+## Names of linear predictors: log(mu[,1]/mu[,3]), log(mu[,2]/mu[,3])
+## 
+## Residual deviance: 79619.07 on 108120 degrees of freedom
+## 
+## Log-likelihood: -39809.54 on 108120 degrees of freedom
+## 
+## Number of Fisher scoring iterations: 8 
+## 
+## 
+## Reference group is level  3  of the response</code></pre>
 <div id="accuracy-models" class="section level4">
 <h4>Accuracy Models</h4>
 <pre class="r"><code>pred1_sample &lt;- predict(NA_base_logit_model,newdata = test_census)
@@ -5766,85 +5871,6 @@ range(se_model3)</code></pre>
 ##        population_scaled income_scaled
 ## Medium        0.01475709    0.01765176
 ## High          0.01657622    0.01928858</code></pre>
-<pre class="r"><code># Estimate null model (intercept only)
-null_logit_model &lt;- multinom(
-  ridership_category ~ 1,
-  data = train_census,
-  trace = FALSE
-)
-
-# Calculate McFadden&#39;s pseudo R-squared
-mcfadden_r2 &lt;- function(model, null_model) {
-  1 - (
-    as.numeric(logLik(model)) /
-    as.numeric(logLik(null_model))
-  )
-}
-
-# Calculate for all three models
-mcfadden_results &lt;- data.frame(
-  Model = c(
-    &quot;Model 1: Time + Day&quot;,
-    &quot;Model 2: Time + Day + Borough&quot;,
-    &quot;Model 3: Time + Day + Borough + Census&quot;
-  ),
-  McFadden_R2 = c(
-    mcfadden_r2(NA_base_logit_model, null_logit_model),
-    mcfadden_r2(NA_geo_logit_model, null_logit_model),
-    mcfadden_r2(NA_census_logit_model, null_logit_model)
-  )
-)
-
-kable(
-  mcfadden_results,
-  digits = 4,
-  caption = &quot;McFadden Pseudo R-squared&quot;
-) %&gt;%
-  kable_styling(
-    bootstrap_options = &quot;striped&quot;,
-    full_width = FALSE
-  )</code></pre>
-<table class="table table-striped" style="color: black; width: auto !important; margin-left: auto; margin-right: auto;">
-<caption>
-McFadden Pseudo R-squared
-</caption>
-<thead>
-<tr>
-<th style="text-align:left;">
-Model
-</th>
-<th style="text-align:right;">
-McFadden_R2
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align:left;">
-Model 1: Time + Day
-</td>
-<td style="text-align:right;">
-0.2522
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-Model 2: Time + Day + Borough
-</td>
-<td style="text-align:right;">
-0.3197
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-Model 3: Time + Day + Borough + Census
-</td>
-<td style="text-align:right;">
-0.3301
-</td>
-</tr>
-</tbody>
-</table>
 <pre class="r"><code># Extract confusion matrix
 cm &lt;- confusion3$table
 
