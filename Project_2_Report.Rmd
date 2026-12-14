@@ -2,7 +2,13 @@
 title: "Project 2 Report"
 author: "Savannah Sauers, Lera Martinez, Simon Tao"
 date: "`r Sys.Date()`"
-output: html_document
+output:
+  html_document:
+    code_folding: show
+    number_sections: false
+    toc: yes
+    toc_depth: 3
+    toc_float: yes
 ---
 
 ```{r Setup, include=FALSE}
@@ -89,12 +95,57 @@ theme_mygraphs <- function(base_size = 12,
 }
 ```
 
+
 **MTA Data**
 ```{r}
 # project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
 # project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
 # project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
 project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv") # Lera
+```
+
+```{r station-hour, eval=FALSE, include=FALSE}
+#Combining ridership across payment methods + fare categories
+station_hour <- project %>%
+  group_by(
+    station_complex_id,
+    station_complex,
+    borough,
+    timestamp,
+    date,
+    hour,
+    day_of_week,
+    day_type,
+    time_of_day,
+    commute_type) %>%
+  summarize(
+    ridership = sum(ridership, na.rm = TRUE),
+    transfers = sum(transfers, na.rm = TRUE))
+
+#EDA of station hour 
+nrow(station_hour)
+n_distinct(station_hour$station_complex_id)
+
+#Average ridership by borough
+borough_summary <- station_hour %>%
+  group_by(borough) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    median_ridership = median(ridership, na.rm = TRUE),
+    sd_ridership = sd(ridership, na.rm = TRUE))
+borough_summary
+
+#Average ridership by time of day
+time_summary <- station_hour %>%
+  group_by(time_of_day) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    median_ridership = median(ridership, na.rm = TRUE))
+time_summary
+
+#Potentially include graph if necessary
+
+>>>>>>> daf4df552039c450fe6b6e47655aae40bf1b5f65
 ```
 
 # Introduction
