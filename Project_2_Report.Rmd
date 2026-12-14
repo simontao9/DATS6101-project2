@@ -89,15 +89,74 @@ theme_mygraphs <- function(base_size = 12,
 }
 ```
 
-**MTA Data**
-```{r, include=FALSE}
-project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
-# project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
-# project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
-# project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv") # Lera
+```{r station-hour, include=FALSE}
+#Combining ridership across payment methods + fare categories
+station_hour <- project %>%
+  group_by(
+    station_complex_id,
+    station_complex,
+    borough,
+    timestamp,
+    date,
+    hour,
+    day_of_week,
+    day_type,
+    time_of_day,
+    commute_type) %>%
+  summarize(
+    ridership = sum(ridership, na.rm = TRUE),
+    transfers = sum(transfers, na.rm = TRUE))
+
+#EDA of station hour 
+nrow(station_hour)
+n_distinct(station_hour$station_complex_id)
+
+#Average ridership by borough
+borough_summary <- station_hour %>%
+  group_by(borough) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    median_ridership = median(ridership, na.rm = TRUE),
+    sd_ridership = sd(ridership, na.rm = TRUE))
+borough_summary
+
+#Average ridership by time of day
+time_summary <- station_hour %>%
+  group_by(time_of_day) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    median_ridership = median(ridership, na.rm = TRUE))
+time_summary
+
+#Potentially include graph if necessary
+
 ```
 
-```{r, include=FALSE}
+# Introduction
+
+The New York City subway system serves stations with a variety of demands throughout the day. In project 1, we identified significant relationships between days of the week, commuter activity, station borough, and ridership. In project 2, we aim to create prediction models that can identify differences in ridership and classification of stations. In order to do this, we will also be incorporating Census tract-level and neighborhood data.
+
+## Questions of Interest
+
+The questions that guided the analysis in Project 2 were the following: 
+
+- Can we predict hourly ridership at NYC subway stations in September 2024 using time, day, and borough characteristics?
+
+- Can we predict and classify stations according to ridership patterns (high, medium, low) and identify which variables are most useful for identifying these categories?
+
+- Can we use 2024 ridership data and demographic data to predict what borough a station is in?
+
+# Data Source and Description 
+
+## MTA Data 
+
+The same MTA Subway Hourly Ridership dataset was used in Project 2 as in Project 1. The sample contains 553,429 original observations for the week of September 15-21 in 2024, with ridership recorded by station complex, hour, payment method, and fare class. Ridership measures entries into the subway system rather than unique individuals or completed trips.
+
+```{r}
+project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
+# project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
+# project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv") # Lera
+
 # Make sure columns are cast to correct types
 project$borough <- as.factor(project$borough)
 project$payment_method <- as.factor(project$payment_method)
@@ -155,66 +214,21 @@ project$day_type <- as.factor(project$day_type)
 project$commute_type <- as.factor(project$commute_type)
 project$station_complex_id <- as.factor(project$station_complex_id)
 project$borough <- as.factor(project$borough)
-
-str(project)
 ```
 
-```{r station-hour, include=FALSE}
-#Combining ridership across payment methods + fare categories
-station_hour <- project %>%
-  group_by(
-    station_complex_id,
-    station_complex,
-    borough,
-    timestamp,
-    date,
-    hour,
-    day_of_week,
-    day_type,
-    time_of_day,
-    commute_type) %>%
-  summarize(
-    ridership = sum(ridership, na.rm = TRUE),
-    transfers = sum(transfers, na.rm = TRUE))
+## Census Data 
 
-#EDA of station hour 
-nrow(station_hour)
-n_distinct(station_hour$station_complex_id)
+We also retrieved tract-level estimates from the 2024 American Community Survey (ACS) five-year dataset using the tidycensus package. The selected variables were total population (B01003_001) and median household income (B19013_001). The estimates cover 2020–2024 and were retrieved for Bronx, Kings, New York, and Queens counties, corresponding to the four boroughs served by the subway in our sample. Population is a count, not population density. These estimates describe residents of the tract, not necessarily subway passengers.
 
-#Average ridership by borough
-borough_summary <- station_hour %>%
-  group_by(borough) %>%
-  summarize(
-    mean_ridership = mean(ridership, na.rm = TRUE),
-    median_ridership = median(ridership, na.rm = TRUE),
-    sd_ridership = sd(ridership, na.rm = TRUE))
-borough_summary
-
-#Average ridership by time of day
-time_summary <- station_hour %>%
-  group_by(time_of_day) %>%
-  summarize(
-    mean_ridership = mean(ridership, na.rm = TRUE),
-    median_ridership = median(ridership, na.rm = TRUE))
-time_summary
-
-#Potentially include graph if necessary
-
-```
-
-
-
-**Census Data**
-```{r, include=FALSE}
+```{r eval=FALSE, message=FALSE, warning=FALSE, include=FALSE}
 # census_api_key("e90ad13b47a47b05e58173ad52fcf6d5c9a388b6", install = TRUE, overwrite = TRUE) ### Simon
 # THEN RUN IN CONSOLE --> readRenviron("~/.Renviron")
 
 # census_api_key("x", install = TRUE, overwrite = TRUE) ### Lera
 # THEN RUN IN CONSOLE --> readRenviron("~/.Renviron")
-
 ```
 
-```{r, include=FALSE}
+```{r}
 # Our chosen census variables for the model
 census_variables <- c(
   population = "B01003_001",
@@ -227,9 +241,7 @@ nyc_counties <- c(
   "New York", # Manhattan
   "Queens" # Queens
 )
-```
 
-```{r, include=FALSE}
 nyc_census <- map_dfr(
   nyc_counties, ~ get_acs(
     geography = "tract",
@@ -244,14 +256,15 @@ nyc_census <- map_dfr(
 )
 ```
 
-**Joining Data**
-```{r, include=FALSE}
-# Read in NYC neighborhood data
-# Simon 
-neighborhoods <- read.csv("~/Desktop/Fall 2026/DATS6101/2020_Census_Tracts.csv")
-# Lera 
-# neighborhoods <- read.csv("~/Desktop/Cloning-Git/DATS6101-project2/2020_Census_Tracts.csv")
 
+## Neighborhood Data
+
+The third dataset used in this project is the 2020 Census Tracts to 2020 NTAs and CDTAs Equivalency dataset, obtained from NYC Open Data and provided by the New York City Department of City Planning (DCP). The original dataset contains 2,327 observations and 14 variables and identifies the relationships between Census tracts, Neighborhood Tabulation Areas (NTAs), and Community District Tabulation Areas (CDTAs). Neighborhood Tabulation Areas are geographic groupings of Census tracts that approximate New York City neighborhoods and are designed for reporting demographic and socioeconomic statistics. NTAs provide a more detailed level of geographic analysis than boroughs. For our analysis, we retained three variables from this dataset: GEOID, NTACode, and NTAName. GEOID will specifically. be used for joining
+
+```{r}
+# Read in NYC neighborhood data
+neighborhoods <- read.csv("~/Desktop/Fall 2026/DATS6101/2020_Census_Tracts.csv") # Simon 
+# neighborhoods <- read.csv("~/Desktop/Cloning-Git/DATS6101-project2/2020_Census_Tracts.csv") # Lera 
 
 # Clean the data for joining
 neighborhoods <- neighborhoods %>%
@@ -259,21 +272,31 @@ neighborhoods <- neighborhoods %>%
   select(GEOID, NTACode, NTAName)
 ```
 
-```{r, include=FALSE}
+## Data Joining
+
+In order to obtain the data we wanted for modeling, our three data sources needed to be joined together. In addition to the MTA ridership data that we used in project one, we wanted to add Census tract statistics and neighborhood information for each station in the original data. Since the MTA and Census datasets do not both contain station IDs, we joined the data using geographic coordinates.
+
+First, we joined the Census and neighborhoods datasets using the GEOID variable, which uniquely identifies each Census tract. This allowed us to associate each Census tract with its corresponding Neighborhood Tabulation Area (NTA) code and name, in addition to the population and median household income estimates obtained from the Census dataset.
+
+Next, we created a separate dataset containing the unique station IDs, station names, boroughs, latitudes, and longitudes from the MTA dataset. Since some station complexes had multiple sets of geographic coordinates, we calculated the average latitude and longitude for each station complex to obtain a single representative location.
+
+Using the sf package in R, we converted the station coordinates into spatial points and ensured that both the station and Census datasets used the same coordinate reference system. We then performed a spatial join using the st_within() function to identify which Census tract contained each subway station. This allowed us to assign the corresponding Census tract population, median household income, and neighborhood information to each station.
+
+Finally, we joined this newly created station-level dataset back to the original MTA dataset using the station_complex_id variable. As a result, five additional variables were incorporated into our original dataset: GEOID, NTACode, NTAName, populationE, and median_incomeE. These variables allowed us to investigate whether geographic and socioeconomic characteristics could improve our ability to predict subway ridership beyond the temporal characteristics explored in Project 1.
+
+One limitation of this joining process is that the Census statistics describe the residential population of the Census tract in which each station is located, rather than the population of individuals who actually use the station. Additionally, stations with multiple entrances may serve more than one Census tract or neighborhood, which is not captured when assigning a single representative location to each station complex.
+
+```{r}
 # Join neighborhood names to the census tracts using GEOID
 nyc_census <- nyc_census %>%
   left_join(neighborhoods, by = "GEOID")
-```
 
-```{r, include=FALSE}
 # Create one representative set of coordinates for each station complex
 stations <- project %>%
   distinct(station_complex_id, station_complex, borough, latitude, longitude) %>%
   group_by(station_complex_id, station_complex, borough) %>%
   summarize(latitude = mean(latitude, na.rm = TRUE), longitude = mean(longitude, na.rm = TRUE), .groups = "drop")
-```
 
-```{r, include=FALSE}
 # Convert the stations into spatial points, and make sure census data uses the same coordinate system
 stations_sf <- st_as_sf(
   stations,
@@ -286,9 +309,7 @@ nyc_census <- st_transform(
   nyc_census,
   crs = 4326
 )
-```
 
-```{r, include=FALSE}
 # Spatial join: match each station to the census tract containing its coordinates
 stations_census <- st_join(
   stations_sf,
@@ -296,9 +317,7 @@ stations_census <- st_join(
   join = st_within,
   left = TRUE
 )
-```
 
-```{r, include=FALSE}
 # Mapping census and neighborhood data to MTA stations 
 station_info <- stations_census %>%
   st_drop_geometry() %>%
@@ -310,9 +329,7 @@ station_info <- stations_census %>%
     populationE,
     median_incomeE
   )
-```
 
-```{r, include=FALSE}
 # Final join
 project <- project %>%
   left_join(
@@ -321,10 +338,6 @@ project <- project %>%
     relationship = "many-to-one"
   )
 
-str(project)
-```
-
-```{r, include=FALSE}
 # Make sure each row = one station at one hour for all payment types/fare class
 model_data <- project %>%
   group_by(
@@ -348,37 +361,6 @@ model_data <- project %>%
   )
 ```
 
-# Introduction
-
-The New York City subway system serves stations with a variety of demands throughout the day. In project 1, we identified significant relationships between days of the week, commuter activity, station borough, and ridership. In project 2, we aim to create prediction models that can identify differences in ridership and classification of stations. In order to do this, we will also be incorporating Census tract-level and neighborhood data.
-
-## Questions of Interest
-
-The questions that guided the analysis in Project 2 were the following: 
-
-- Can we predict hourly ridership at NYC subway stations in September 2024 using time, day, and borough characteristics?
-
-- Can we predict and classify stations according to ridership patterns (high, medium, low) and identify which variables are most useful for identifying these categories?
-
-- Can we use 2024 ridership data and demographic data to predict what borough a station is in?
-
-# Data Source and Description 
-
-This project combines two sources of data. The first, Metropolitan Transportation Authority Data of the New York City Transportation system. The second, is the US Census data.
-
-## MTA Data 
-
-The same MTA Subway Hourly Ridership dataset was used in Project 2 as in Project 1. The sample contains 553,429 original observations for the week of September 15-21 in 2024, with ridership recorded by station complex, hour, payment method, and fare class. Ridership measures entries into the subway system rather than unique individuals or completed trips.
-
-## Census Data 
-
-We retrieved tract-level estimates from the 2024 American Community Survey (ACS) five-year dataset using the tidycensus package. The selected variables were total population (B01003_001) and median household income (B19013_001). The estimates cover 2020–2024 and were retrieved for Bronx, Kings, New York, and Queens counties, corresponding to the four boroughs served by the subway in our sample. Population is a count, not population density. These estimates describe residents of the tract, not necessarily subway passengers.
-
-## Neighborhood Data
-
-## Data Joining
-
-In order to obtain the data we wanted for modeling, three data sources needed to be joined together. In addition to the MTA ridership data that we used in project one, we wanted to add Census tract and neighborhood statistics for each station in the original data. Since the MTA and Census datasets do not both contain station IDs, we joined the data using location coordinates.
 
 ## Main Variables of Analysis
 
@@ -401,7 +383,6 @@ In order to obtain the data we wanted for modeling, three data sources needed to
 | median_incomeE | Numeric | Estimated median household income of the geographic area, in U.S. dollars. |
 | ridership | Numeric | Subway ridership associated with the station and corresponding time period. |
 | ridership_category | Factor (3 levels) | Categorizes ridership into Low, Medium, and High. |
-
 
 # Exploratory Data Analysis
 
@@ -587,7 +568,86 @@ ggplot(
 
 To answer our question of “Can we predict hourly ridership at NYC subway stations using time, day, and borough characteristics?”, we decided to use linear regression to see if a variety of features were able to build a strong model that predicts ridership.
 
-Before building our linear regression models, we first needed to prepare the data. We performed a stratified 80/20 train-test split on our data so that we could train the model while also evaluating how well it performed. After more investigation, we also discovered that there were 2,501 missing observations for the expected median income variable. Since income is generally a right-skewed variable and the density plot showed the same thing for our data, we performed median imputation to fill in the missing data. We decided to use the median instead of the mean because it is more robust to skew. To avoid data leakage in the model, the median of the income variable was imputed only using the training data.
+Before building our linear regression models, we first needed to prepare the data. We performed a stratified 80/20 train-test split on our data so that we could train the model while also evaluating how well it performed. After more investigation, we also discovered that there were 2,501 missing observations for the expected median income variable. Since income is generally a right-skewed variable and the density plot showed the same thing for our data, we performed median imputation to fill in the missing data. We decided to use the median instead of the mean because it is more robust to skew. To avoid data leakage in the model, we calculated the median household income using only the training data and used this value to impute missing income observations in both the training and testing datasets.
+```{r}
+# Prepare predictors for modeling
+model_data <- model_data %>%
+  mutate(
+    hour = as.factor(hour),
+    day_of_week = factor(day_of_week, ordered = FALSE),
+    NTAName = as.factor(NTAName)
+  )
+
+set.seed(6101)
+lr_data <- model_data
+
+# Stratified 80/20 train-test split
+train_data <- lr_data %>%
+  group_by(borough, day_of_week) %>%
+  slice_sample(prop = 0.8) %>%
+  ungroup()
+
+test_data <- lr_data %>%
+  anti_join(train_data, by = c("station_complex_id", "timestamp"))
+
+# Calculate median income from training data
+income_median <- median(train_data$median_incomeE, na.rm = TRUE)
+
+# Median imputation
+train_data <- train_data %>%
+  mutate(median_incomeE = replace_na(median_incomeE, income_median))
+
+test_data <- test_data %>%
+  mutate(median_incomeE = replace_na(median_incomeE, income_median))
+```
+
+To start, we built a model that just included predictors that were related to time. This included the hour of the day (`hour`) and the day of the week (`day_of_week`). Based on our findings from project 1, we knew that ridership differed significantly depending on the time of day and whether it was a weekday or weekend. We treated both predictors as categorical variables because we did not expect ridership to have a linear relationship with either of these variables. For example, we expected ridership to increase during commuting hours and decrease during late-night hours. This first model served as our baseline to determine how well temporal characteristics alone could predict hourly ridership.
+```{r}
+# Characteristics based on time (hour of the day, day of the week)
+model1 <- lm(ridership ~ hour + day_of_week, data = train_data)
+summary(model1)
+```
+
+Next, we added predictors that related to location to the model. In our dataset, we have `borough` and `NTAName`, so we decided to add the neighborhood name since it provides a more detailed geographic classification than borough. Even within the same borough, subway stations may experience considerably different ridership volumes due to differences in residential areas, commercial activity, employment opportunities, and tourist attractions. By incorporating neighborhood names, we wanted to determine whether accounting for more specific geographic differences could improve the predictive ability of our model beyond using temporal characteristics alone.
+```{r}
+# Add in characteristics based on station location (NTA name)
+model2 <- lm(ridership ~ hour + day_of_week + NTAName, data = train_data)
+summary(model2)
+```
+	
+After that, we added Census statistics to our model (estimated population and estimated median income). We hypothesized that the socioeconomic characteristics of the areas surrounding subway stations could be associated with differences in ridership. For example, Census tracts with larger residential populations may have a greater demand for public transportation, while differences in household income may be associated with differences in transportation preferences and access to alternative modes of transportation. By adding these variables, we wanted to determine whether incorporating Census data provided additional explanatory and predictive value beyond the temporal and geographic predictors already included in the model.
+```{r}
+# Add census characteristics
+model3 <- lm(ridership ~ hour + day_of_week + NTAName + populationE + median_incomeE, data = train_data)
+summary(model3)
+```
+
+For our final model, we decided to add an interaction between `hour` and `day_of_week` because we thought that there may be some level of interaction between those two predictors due to commuter behavior. Without an interaction term, the model assumes that differences in ridership between hours of the day remain constant across all days of the week. However, based on our exploratory data analysis, we expected hourly ridership patterns to differ between weekdays and weekends. For example, ridership during early morning hours may be substantially higher on weekdays due to individuals commuting to work or school, whereas weekend ridership may peak later in the day. By including this interaction term, we allowed the relationship between hour and ridership to vary depending on the day of the week.
+
+```{r}
+model4 <- lm(ridership ~ hour * day_of_week + NTAName + populationE + median_incomeE,data = train_data)
+summary(model4)
+```
+
+As the models progressively got more complex, the multiple R-squared values also increased. The largest increase in multiple R-squared happened when location was added to the model. All of the models were also statistically significant at the 0.05 level based on the model F tests, and across all four models most of the coefficient terms were statistically significant as well.
+
+```{r}
+anova(model1, model2, model3, model4)
+```
+
+```{r}
+vif(model1)
+vif(model2)
+vif(model3)
+car::vif(model4, type = "predictor")
+```
+
+An ANOVA was also performed to see which of the four models was statistically best at explaining the variation in hourly ridership.
+
+```{r}
+par(mfrow = c(2, 2))
+plot(model4)
+```
 
 To put into perspective, first the graph below illustrates the overall distribution of station-hour ridership, followed by a logarithmic transformation to better understand the distribution.
 
@@ -633,7 +693,6 @@ log_reg_data <- model_data %>%
     !is.na(populationE)
   )
 ```
-
 
 ```{r splitting_train_test, include=FALSE}
 set.seed(6101)
