@@ -2,7 +2,13 @@
 title: "Project 2 Report"
 author: "Savannah Sauers, Lera Martinez, Simon Tao"
 date: "`r Sys.Date()`"
-output: html_document
+output:
+  html_document:
+    code_folding: show
+    number_sections: false
+    toc: yes
+    toc_depth: 3
+    toc_float: yes
 ---
 
 ```{r Setup, include=FALSE}
@@ -89,7 +95,7 @@ theme_mygraphs <- function(base_size = 12,
 }
 ```
 
-```{r station-hour, include=FALSE}
+```{r station-hour, eval=FALSE, include=FALSE}
 #Combining ridership across payment methods + fare categories
 station_hour <- project %>%
   group_by(
