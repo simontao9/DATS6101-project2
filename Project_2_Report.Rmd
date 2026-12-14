@@ -4,7 +4,7 @@ author: "Savannah Sauers, Lera Martinez, Simon Tao"
 date: "`r Sys.Date()`"
 output:
   html_document:
-    code_folding: show
+    code_folding: hide
     number_sections: false
     toc: yes
     toc_depth: 3
@@ -26,6 +26,8 @@ library(kableExtra)
 library(nnet)
 library(lattice)
 library(caret)
+library(rpart)
+library(rpart.plot)
 ```
 
 ```{r Visual Scheme, include=FALSE}
@@ -95,15 +97,6 @@ theme_mygraphs <- function(base_size = 12,
 }
 ```
 
-
-**MTA Data**
-```{r}
-# project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
-# project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
-# project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
-project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv") # Lera
-```
-
 # Introduction
 
 The New York City subway system serves stations with a variety of demands throughout the day. In project 1, we identified significant relationships between days of the week, commuter activity, station borough, and ridership. In project 2, we aim to create prediction models that can identify differences in ridership and classification of stations. In order to do this, we will also be incorporating Census tract-level and neighborhood data.
@@ -125,9 +118,9 @@ The questions that guided the analysis in Project 2 were the following:
 The same MTA Subway Hourly Ridership dataset was used in Project 2 as in Project 1. The sample contains 553,429 original observations for the week of September 15-21 in 2024, with ridership recorded by station complex, hour, payment method, and fare class. Ridership measures entries into the subway system rather than unique individuals or completed trips.
 
 ```{r}
-#project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
+project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
 # project <- read.csv("~/Desktop/Fall 2026/DATS6101/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv")
-project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv") # Lera
+# project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv") # Lera
 
 # Make sure columns are cast to correct types
 project$borough <- as.factor(project$borough)
@@ -268,22 +261,13 @@ nyc_census <- map_dfr(
 )
 ```
 
-**Joining Data**
-```{r, include=FALSE}
-# Read in NYC neighborhood data
-# Simon 
-# neighborhoods <- read.csv("~/Desktop/Fall 2026/DATS6101/2020_Census_Tracts.csv")
-# Lera 
-neighborhoods <- read.csv("~/Desktop/Cloning-Git/DATS6101-project2/2020_Census_Tracts.csv")
-```
-
 ## Neighborhood Data
 The third dataset used in this project is the 2020 Census Tracts to 2020 NTAs and CDTAs Equivalency dataset, obtained from NYC Open Data and provided by the New York City Department of City Planning (DCP). The original dataset contains 2,327 observations and 14 variables and identifies the relationships between Census tracts, Neighborhood Tabulation Areas (NTAs), and Community District Tabulation Areas (CDTAs). Neighborhood Tabulation Areas are geographic groupings of Census tracts that approximate New York City neighborhoods and are designed for reporting demographic and socioeconomic statistics. NTAs provide a more detailed level of geographic analysis than boroughs. For our analysis, we retained three variables from this dataset: GEOID, NTACode, and NTAName. GEOID will specifically. be used for joining
 
 ```{r, include=FALSE}
 # Read in NYC neighborhood data
-#neighborhoods <- read.csv("~/Desktop/Fall 2026/DATS6101/2020_Census_Tracts.csv") # Simon 
-neighborhoods <- read.csv("~/Desktop/Cloning-Git/DATS6101-project2/2020_Census_Tracts.csv") # Lera 
+neighborhoods <- read.csv("~/Desktop/Fall 2026/DATS6101/2020_Census_Tracts.csv") # Simon 
+# neighborhoods <- read.csv("~/Desktop/Cloning-Git/DATS6101-project2/2020_Census_Tracts.csv") # Lera 
 
 # Clean the data for joining
 neighborhoods <- neighborhoods %>%
@@ -1463,17 +1447,233 @@ Relative to the Bronx and holding the other variables constant, Manhattan observ
 Important to recall that the dependent variable that was chosen for this project was based upon individual station observations for different hours and days. Therefore, a station labeled "High" has high ridership for that particular hour and day, not necessarily high ridership overall.
 Combining hour of day, day of week, borough, and census population and income classifies station complexes into categories with 66.3% accuracy, compared with the 33.5% baseline. However, the rows are clustered within station complexes, so no causality can be derived.
 
-# Decision Trees 
-
-# Conclusions
+### Conclusions
 
 Overall, the multinomial logistic regression demonstrates that temporal, geographic and socioeconomic characteristics provide meaningful information for classifying subway ridership levels, with the full model outperforming the 33.5% baseline.
 Borough contributes the largest improvement in model fit, particularly Manhattan, while adding population and income further improves predictive accuracy to 51.8% on the testing data.
 However, the model struggles most with identifying medium-ridership observations, suggesting that considerable variation remains unexplained.
 
-## Limitations of the Logistic Regression 
+### Limitations of the Logistic Regression 
 
 - Many observations come from the same station complex, meaning the rows are not completely independent of one another. The multinomial model assumes that each row is independent, which may lead to standard errors, p-values, and confidence intervals that are too small. The attempt to address this was by standardizing the units of analysis, but it is still likely that the model's statistical results may appear more reliable than they actually are.
 
 - The model only includes five predictors and leaves out other factors that could affect ridership, such as station size, subway lines, and service frequency. Since these factors were not included, some of the relationships found between ridership and borough or income may actually be influenced by these other variables.
 
+
+# Decision Trees
+
+Can ridership data and demographic characteristics accurately predict which NYC borough a subway station belongs to? Using the same 80-20 train-test data split used in earlier models, classification trees were made to try and answer this question. 
+
+**Model 1 - Commute Period and Ridership**
+
+The first model tests whether subway ridership and activity during commuting and non-commuting periods can be used to identify subway stations by borough. At 44% accuracy, the model is poor at identifying subway stations.
+
+```{r}
+set.seed(1)
+
+borough_tree <- rpart(
+  borough ~ commute_type + ridership,
+  data = train_data,
+  method = "class",
+  control = rpart.control(
+    maxdepth = 4,
+    minsplit = 20,
+    minbucket = 7,
+    cp = 0.001,
+    xval = 10
+  )
+)
+rpart.plot(
+  borough_tree,
+  type = 3,
+  extra = 104,
+  fallen.leaves = TRUE,
+  main = "Classification Tree Predicting Borough with Commuting Periods and Subway Ridership"
+)
+
+borough_predictions <- predict(
+  borough_tree,
+  newdata = test_data,
+  type = "class"
+)
+borough_confusion <- table(
+  Actual = test_data$borough,
+  Predicted = borough_predictions
+)
+
+borough_confusion
+
+borough_accuracy <- mean(
+  borough_predictions == test_data$borough
+)
+
+borough_accuracy
+printcp(borough_tree)
+```
+
+**Model 2 - Commute Period, Ridership, Median Income**
+
+By adding in median income as a predictor, the model's accuracy improved to around 55%. 
+
+```{r}
+set.seed(1)
+
+borough_tree2 <- rpart(
+  borough ~ commute_type + ridership + median_incomeE,
+  data = train_data,
+  method = "class",
+  control = rpart.control(
+    maxdepth = 4,
+    minsplit = 20,
+    minbucket = 7,
+    cp = 0.001,
+    xval = 10
+  )
+)
+rpart.plot(
+  borough_tree2,
+  type = 3,
+  extra = 104,
+  fallen.leaves = TRUE,
+  main = "Classification Tree Predicting Borough with Median Income"
+)
+
+borough_predictions2 <- predict(
+  borough_tree2,
+  newdata = test_data,
+  type = "class"
+)
+borough_confusion2 <- table(
+  Actual = test_data$borough,
+  Predicted = borough_predictions2
+)
+
+borough_confusion2
+
+borough_accuracy2 <- mean(
+  borough_predictions2 == test_data$borough
+)
+
+borough_accuracy2
+printcp(borough_tree2)
+```
+
+**Model 3 - Commute Period, Ridership, Population**
+
+Model 3 includes the estimated population of the area near a subway station with commuting period and ridership information. The accuracy improved from Model 1 to around 53% but overall the model remains poor at predicting what borough a subway station is in.
+
+```{r}
+set.seed(1)
+
+borough_tree3 <- rpart(
+  borough ~ commute_type + ridership + populationE,
+  data = train_data,
+  method = "class",
+  control = rpart.control(
+    maxdepth = 4,
+    minsplit = 20,
+    minbucket = 7,
+    cp = 0.001,
+    xval = 10
+  )
+)
+rpart.plot(
+  borough_tree3,
+  type = 3,
+  extra = 104,
+  fallen.leaves = TRUE,
+  main = "Classification Tree Predicting Borough with Population"
+)
+
+borough_predictions3 <- predict(
+  borough_tree3,
+  newdata = test_data,
+  type = "class"
+)
+borough_confusion3 <- table(
+  Actual = test_data$borough,
+  Predicted = borough_predictions3
+)
+
+borough_confusion3
+
+borough_accuracy3 <- mean(
+  borough_predictions == test_data$borough
+)
+
+borough_accuracy3
+printcp(borough_tree3)
+```
+
+**Model 4 - Queens-specific Predictions**
+
+Because when population and median income are both used as predictors, the model does not use ridership or commuting periods as predictors and the model also does not take Queens into consideration. A model specifically looking at Queens was built to determine if a model could identify stations in Queens. The Queens-specific model had a higher accuracy and precision but the recall remained low, indicating that the model is poor in identifying subway stations actually in Queens.
+
+```{r}
+train_data <- train_data %>%
+  mutate(queens = factor(ifelse(borough == "Queens",
+                                "Queens", "Not Queens")))
+
+test_data <- test_data %>%
+  mutate(queens = factor(ifelse(borough == "Queens",
+                                "Queens", "Not Queens")))
+
+set.seed(4)
+
+queens_tree <- rpart(
+  queens ~ day_of_week +
+    time_of_day + populationE + median_incomeE,
+  data = train_data,
+  method = "class",
+  control = rpart.control(
+    maxdepth = 4,
+    minsplit = 20,
+    minbucket = 7,
+    cp = 0.001,
+    xval = 10
+  )
+)
+rpart.plot(
+  queens_tree,
+  type = 3,
+  extra = 104,
+  fallen.leaves = TRUE,
+  main = "Classification Tree Predicting Queens Stations"
+)
+
+queens_predictions <- predict(
+  queens_tree,
+  newdata = test_data,
+  type = "class"
+)
+
+queens_confusion <- table(
+  Actual = test_data$queens,
+  Predicted = queens_predictions
+)
+
+queens_confusion
+
+queens_accuracy <- mean(
+  queens_predictions == test_data$queens
+)
+queens_accuracy
+
+queens_precision <- queens_confusion["Queens", "Queens"] /
+  sum(queens_confusion[, "Queens"])
+
+queens_recall <- queens_confusion["Queens", "Queens"] /
+  sum(queens_confusion["Queens", ])
+
+queens_precision
+queens_recall
+
+data.frame(
+  Metric = c("Accuracy", "Precision", "Recall"),
+  Score = c(
+    queens_accuracy,
+    queens_precision,
+    queens_recall
+  )
+)
+```
