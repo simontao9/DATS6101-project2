@@ -609,6 +609,7 @@ summary(model1)
 ```
 
 Next, we added predictors that related to location to the model. In our dataset, we have `borough` and `NTAName`, so we decided to add the neighborhood name since it provides a more detailed geographic classification than borough. Even within the same borough, subway stations may experience considerably different ridership volumes due to differences in residential areas, commercial activity, employment opportunities, and tourist attractions. By incorporating neighborhood names, we wanted to determine whether accounting for more specific geographic differences could improve the predictive ability of our model beyond using temporal characteristics alone.
+
 ```{r}
 # Add in characteristics based on station location (NTA name)
 model2 <- lm(ridership ~ hour + day_of_week + NTAName, data = train_data)
@@ -616,6 +617,7 @@ summary(model2)
 ```
 	
 After that, we added Census statistics to our model (estimated population and estimated median income). We hypothesized that the socioeconomic characteristics of the areas surrounding subway stations could be associated with differences in ridership. For example, Census tracts with larger residential populations may have a greater demand for public transportation, while differences in household income may be associated with differences in transportation preferences and access to alternative modes of transportation. By adding these variables, we wanted to determine whether incorporating Census data provided additional explanatory and predictive value beyond the temporal and geographic predictors already included in the model.
+
 ```{r}
 # Add census characteristics
 model3 <- lm(ridership ~ hour + day_of_week + NTAName + populationE + median_incomeE, data = train_data)
@@ -629,20 +631,21 @@ model4 <- lm(ridership ~ hour * day_of_week + NTAName + populationE + median_inc
 summary(model4)
 ```
 
-As the models progressively got more complex, the multiple R-squared values also increased. The largest increase in multiple R-squared happened when location was added to the model. All of the models were also statistically significant at the 0.05 level based on the model F tests, and across all four models most of the coefficient terms were statistically significant as well.
+As the models progressively got more complex, the multiple R-squared values increased, with the largest increase occurring when neighborhood name was added. All four models were statistically significant at the 0.05 level based on their overall F-tests, and most coefficient terms were also statistically significant.
+
+An ANOVA was performed to determine whether each successive model significantly improved model fit. Each addition of predictors resulted in a statistically significant improvement at the 0.05 level, with geographic location providing the largest reduction in residual sum of squares. Based on these results, we selected Model 4 for further investigation.
 
 ```{r}
 anova(model1, model2, model3, model4)
 ```
 
+VIF values were also calculated to make sure that there was not a concern for severe multicollinearity. Adjusted GVIFs were examined to account for categorical predictors with multiple levels. For context, an adjusted GVIF of below ~3.2 indicates that there is not a concern. None of the predictors in Model 4 showed concern for severe multicollinearity, so all predictors were retained.
+
 ```{r}
-vif(model1)
-vif(model2)
-vif(model3)
 car::vif(model4, type = "predictor")
 ```
 
-An ANOVA was also performed to see which of the four models was statistically best at explaining the variation in hourly ridership.
+The diagnostic plots for Model 4 showed violations of the normality and constant variance assumptions. The residuals versus fitted values and scale-location plots showed increasing residual variance, while the Q-Q plot showed a deviation from normality. As a result, we investigated logging the ridership response variable.
 
 ```{r}
 par(mfrow = c(2, 2))
@@ -678,6 +681,46 @@ ggplot(model_data, aes(x = log(ridership))) +
     y = "Frequency"
   ) +
   theme_mygraphs()
+```
+
+We reconstructed Model 4 using log-transformed ridership as the response variable. This model achieved a multiple R-squared of approximately 0.75, indicating that 75% of the variation in log-transformed ridership was explained by the included predictors from the model.
+
+```{r}
+log_model4 <- lm(log(ridership) ~ hour * day_of_week + NTAName +populationE + median_incomeE,data = train_data)
+summary(log_model4)
+```
+
+Diagnostic plots were generated again to assess whether the transformation improved normality and constant variance. While not perfect, there is improvement from the diagnostic plots pre-transformation.
+
+```{r}
+par(mfrow = c(2, 2))
+plot(log_model4)
+```
+
+After that, backward variable selection was performed  to determine whether a simpler model could be constructed without compromising model quality. However, it was determined that all of the predictors should be in the model and the removal of one would not make the AIC more ideal.
+
+```{r}
+backward_selection <- step(log_model4, direction = "backward")
+formula(backward_selection)
+```
+
+To evaluate performance of our final model, we generated predictions using the test dataset. Since our response variable was log-transformed, we converted the predictions back to the original ridership scale using exponentiation and a smearing factor to account for retransformation bias.
+
+The model achieved an RMSE of approximately 604 riders per station-hour and an MAE of approximately 229 riders per station-hour. The difference between these metrics suggests that the model produces considerably larger prediction errors for some observations. Additionally, the model achieved a test R-squared of 0.413, indicating that approximately 41.3% of the variation in actual hourly ridership can be explained by the model.
+
+Overall, geographic location provided the greatest improvement in model fit. Census statistics and temporal interactions provided additional explanatory value, but the final model's performance suggests that additional predictors, such as station connectivity and surrounding commercial activity, may be needed to improve prediction accuracy. Additionally, the generalizability of our model to other time periods is limited because our data only covers one week.
+
+```{r}
+predictions <- predict(log_model4, newdata = test_data)
+smearing_factor <- mean(exp(residuals(log_model4)))
+pred_transformed <- exp(predictions) * smearing_factor
+actual <- test_data$ridership
+
+data.frame(
+  RMSE = sqrt(mean((actual - pred_transformed)^2)),
+  MAE = mean(abs(actual - pred_transformed)),
+  R_squared = (1 - sum((actual - pred_transformed)^2) / sum((actual - mean(actual))^2))
+)
 ```
 
 # Logistic Regression 
