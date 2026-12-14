@@ -104,50 +104,6 @@ theme_mygraphs <- function(base_size = 12,
 project <- read.csv("~/Desktop/Cloning-Git/DATS6101-project1/DATS6101_Project_MTA_Subway_Hourly_Ridership.csv") # Lera
 ```
 
-```{r station-hour, eval=FALSE, include=FALSE}
-#Combining ridership across payment methods + fare categories
-station_hour <- project %>%
-  group_by(
-    station_complex_id,
-    station_complex,
-    borough,
-    timestamp,
-    date,
-    hour,
-    day_of_week,
-    day_type,
-    time_of_day,
-    commute_type) %>%
-  summarize(
-    ridership = sum(ridership, na.rm = TRUE),
-    transfers = sum(transfers, na.rm = TRUE))
-
-#EDA of station hour 
-nrow(station_hour)
-n_distinct(station_hour$station_complex_id)
-
-#Average ridership by borough
-borough_summary <- station_hour %>%
-  group_by(borough) %>%
-  summarize(
-    mean_ridership = mean(ridership, na.rm = TRUE),
-    median_ridership = median(ridership, na.rm = TRUE),
-    sd_ridership = sd(ridership, na.rm = TRUE))
-borough_summary
-
-#Average ridership by time of day
-time_summary <- station_hour %>%
-  group_by(time_of_day) %>%
-  summarize(
-    mean_ridership = mean(ridership, na.rm = TRUE),
-    median_ridership = median(ridership, na.rm = TRUE))
-time_summary
-
-#Potentially include graph if necessary
-
->>>>>>> daf4df552039c450fe6b6e47655aae40bf1b5f65
-```
-
 # Introduction
 
 The New York City subway system serves stations with a variety of demands throughout the day. In project 1, we identified significant relationships between days of the week, commuter activity, station borough, and ridership. In project 2, we aim to create prediction models that can identify differences in ridership and classification of stations. In order to do this, we will also be incorporating Census tract-level and neighborhood data.
@@ -232,7 +188,7 @@ project$station_complex_id <- as.factor(project$station_complex_id)
 project$borough <- as.factor(project$borough)
 ```
 
-```{r station-hour, include=FALSE}
+```{r station-hour, eval=FALSE, include=FALSE}
 #Combining ridership across payment methods + fare categories
 station_hour <- project %>%
   group_by(
@@ -622,6 +578,184 @@ ggplot(
 
 Of the 1,833 zero-population observations, they all also contain missing median household income values. Of the 2,501 observations with missing income, 1,833 overlap with zero-population observations, while the remaining 668 have missing income values despite having a nonzero population.
 
+## Dependent Variable
+The dependent variable that is used for this project is ridership, which is being defined as the total number of recorded subway rides at a station complex during a particular hour, across all payments methods and fare categories. 
+
+Across boroughs, the distribution of ridership is this:
+```{r graph_ridership_by_borough, echo=FALSE}
+ggplot(model_data, aes(x = borough, y = ridership, fill = borough)) +
+  geom_boxplot(show.legend = FALSE, outlier.alpha = 0.2) +
+  scale_fill_manual(values = c(
+    "Bronx" = "#6B8E72",
+    "Brooklyn" = "#008C7A",
+    "Manhattan" = "#176B5B",
+    "Queens" = "#42BFA5"
+  )) +
+  labs(
+    title = "Ridership Distribution by Borough",
+    x = "Borough",
+    y = "Station-Hour Ridership"
+  ) +
+  theme_mygraphs() +
+  coord_flip() 
+
+# LOG
+ggplot(
+  model_data,
+  aes(x = borough, y = ridership, fill = borough)
+) +
+  geom_boxplot() +
+  coord_flip() +
+  scale_y_log10() +
+  scale_fill_manual(values = c(
+    "Bronx" = "#6B8E72",
+    "Brooklyn" = "#008C7A",
+    "Manhattan" = "#176B5B",
+    "Queens" = "#42BFA5"
+  )) +
+  labs(
+    title = "Ridership Distribution Across Boroughs",
+    x = "Borough",
+    y = "Ridership (log scale)"
+  ) +
+  theme_mygraphs() +
+  theme(legend.position = "none")
+```
+
+## Other Variables
+
+Where the median household income distribution across New York City looks like:
+```{r graph_median_household_income, warning=FALSE, echo=FALSE}
+ggplot(
+  model_data %>% distinct(GEOID, median_incomeE),
+  aes(x = median_incomeE)
+) +
+  geom_histogram(
+    bins = 40,
+    fill = "#6B8E72",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Median Household Income",
+    x = "Median Household Income ($)",
+    y = "Number of Census Tracts"
+  ) +
+  theme_mygraphs()
+```
+
+```{r census_income_population_summary_statistics, echo=FALSE}
+census_summary <- model_data %>%
+  distinct(station_complex_id, .keep_all = TRUE) %>%
+  group_by(borough) %>%
+  summarize(
+    median_population = median(populationE, na.rm = TRUE),
+    median_income = median(median_incomeE, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+census_summary
+```
+Across the boroughs, there is quite a large variety in the income and population. Manhattan in particular stands out for a median income of 142500 dollars in contrast to the Bronx where the median income is 43560.5 dollars. 
+
+## Relationships 
+
+### Income and Ridership 
+
+```{r, include=FALSE}
+# Aggregating the ridership data to the station level
+station_eda <- model_data %>%
+  group_by(
+    station_complex_id,
+    station_complex,
+    borough,
+    GEOID,
+    NTAName,
+    populationE,
+    median_incomeE
+  ) %>%
+  summarize(
+    mean_ridership = mean(ridership, na.rm = TRUE),
+    .groups = "drop"
+  )
+```
+
+```{r, warning=FALSE, message=FALSE, echo=FALSE}
+ggplot(
+  model_data,
+  aes(x = median_incomeE, y = ridership)
+) +
+  geom_point(alpha = 0.25, color = "#176B5B") +
+  geom_smooth(method = "lm", color = "black") +
+  labs(
+    title = "Median Income and Subway Ridership",
+    x = "Median Income",
+    y = "Ridership"
+  ) +
+  theme_mygraphs()
+```
+The graph exhibits a very shallow positive slope, rising gently from near zero at lower income levels to under 1,000 riders per hour at the $250,000 ceiling, demonstrating that baseline hourly ridership remains largely steady regardless of local income levels.
+
+### Neighborhood Income and Mean Ridership 
+```{r graph_median_income_and_ridership, warning=FALSE, message=FALSE, echo=FALSE}
+ggplot(
+  station_eda,
+  aes(
+    x = median_incomeE,
+    y = mean_ridership,
+    color = borough
+  )
+) +
+  geom_point(alpha = 0.9) +
+  geom_smooth(
+    method = "lm",
+    se = TRUE,
+    color = "black"
+  ) +
+  scale_color_manual(values = c( 
+    "Bronx" = "#D09A3A",
+    "Brooklyn" = "#6B8E72",
+    "Manhattan" = "#176B5B",
+    "Queens" = "#42BFA5"
+  )) +
+  scale_y_continuous(labels = scales::comma) +
+  labs(
+    title = "Neighborhood Median Income vs. Average Station Ridership",
+    x = "Median Household Income ($)",
+    y = "Average Hourly Station Ridership",
+    color = "Borough"
+  ) +
+  theme_mygraphs()
+```
+The Bronx is clustered in lower income brackets (15,000-80,000 dollars) with modest station volumes consistently below 1,000 riders/hr, while Queens spans middle-income ranges (50,000–130,000 dollars) with average entries generally staying under 2,000 riders/hr. Brooklyn exhibits a broad geographic spread across 50,000 to 250,000 dollars with steady baseline usage, whereas Manhattan is concentrated in higher income tiers (100,000–250,000+ dollars) and contains the network's highest-volume stations reaching 2,000 to over 4,000 average entries per hour. The gentle upward trajectory of the line could reflect Manhattan's role as both a high-income borough and the city's primary job hub.
+
+## Correlation Plot 
+```{r echo=FALSE}
+correlation_data <- model_data %>%
+  select(
+    ridership,
+    hour,
+    populationE,
+    median_incomeE
+  )
+
+correlation_matrix <- cor(
+  correlation_data,
+  use = "pairwise.complete.obs"
+)
+
+corrplot::corrplot(
+  correlation_matrix,
+  method = "color",
+  type = "upper",
+  addCoef.col = "black",
+  tl.col = "black",
+  col = colorRampPalette(
+    c("#176B5B", "white", "#B5C83E")
+  )(200)
+)
+```
+The correlations are not particularly high and as such set the ground for the regressions. The strongest linear association in the grid is a weak-to-moderate positive correlation between ridership and median_incomeE (r = +0.21), followed by a weak positive correlation between ridership and hour (r = +0.14) capturing afternoon/evening activity surges. On the other hand, ridership shows barely any correlation with local population (populationE, r = -0.04). The remaining demographic-temporal pair of hour vs. median_incomeE at r = 0.00 means there is no linear relationship. 
+
 # Linear Regression
 
 To answer our question of “Can we predict hourly ridership at NYC subway stations using time, day, and borough characteristics?”, we decided to use linear regression to see if a variety of features were able to build a strong model that predicts ridership.
@@ -907,7 +1041,7 @@ base_logit_model <- multinom(
 summary(base_logit_model)
 ```
 
-Hour has positive coefficients for both Medium (0.096) and High (0.101), so later hours are associated with higher odds of those categories relative to Low. Hour enters as a single linear term, which is a rough summary of what is likely a non-linear daily pattern. The day-of-week terms are polynomial contrasts (.L, .Q, .C and so on) and describe the shape of the weekly pattern rather than the effect of any individual day.
+Hour is a categorical variable, with hour 0 as the reference category. The coefficients show that the likelihood of Medium and High ridership relative to Low varies substantially throughout the day. The coefficients are generally negative during the early morning hours, become positive around the morning commute, remain relatively high throughout the daytime, and decline during the evening. 
 
 ### Model 2: Adding Geographic Characteristics
 
@@ -925,7 +1059,7 @@ geo_logit_model <- multinom(
 summary(geo_logit_model)
 ```
 
-Adding borough lowers residual deviance from 117,191.2 to 111,591.5 and AIC from 117,223.2 to 111,635.5, so this model fits the training data better. Manhattan has the largest coefficient for High versus Low (1.99), meaning Manhattan observations are associated with higher odds of High ridership than those in the omitted reference borough, holding hour and day constant.
+Adding borough lowers residual deviance from 92,104.33 to 84,025.25 and AIC from 92,224.33 to 84,157.25, indicating improved fit on the training data. Manhattan has the largest borough coefficient for High versus Low (3.359).
 
 ##### Comparing the two models: 
 ```{r comparison_full_sample_model, echo=FALSE}
@@ -947,7 +1081,7 @@ full_accuracy <- data.frame(
 full_accuracy %>%
   mutate(Accuracy = scales::percent(Accuracy))
 ```
-On the held-out stations, accuracy increases from 45.5% for Model 1 to 49.4% for Model 2. Borough therefore improves out-of-sample prediction by about four percentage points.
+On the held-out testing observations, borough improves out-of-sample classification accuracy by approximately 4.3 percentage points.
 
 ### Model 3: Adding Census Data 
 $$
@@ -1014,7 +1148,6 @@ data.frame(
 Removing missing income dropped 1,997 of 56,092 training rows and 504 of 14,007 testing rows, about 3.6% of each. For a consistent comparison, all three regression models were re-estimated using the income-complete sample. 
 
 
-
 ```{r standardize, include=FALSE}
 # Only with training data
 pop_mean <- mean(train_census$populationE)
@@ -1049,7 +1182,7 @@ NA_base_logit_model <- multinom(
 
 summary(NA_base_logit_model)
 ```
-On the income-complete sample the coefficients are very close to the full-sample Model 1 (hour is 0.095 for Medium and 0.099 for High). Residual deviance is 113,208.8 and AIC is 113,240.8, which serve as the baseline for the other two models.
+On the income-complete sample, the coefficients are very close to those from the original full-sample Model 1. The hourly coefficients follow a similar pattern. Residual deviance is 88,879.77 and AIC is 88,999.77, which serve as the baseline for comparing the other two models estimated on the income-complete sample.
 
 ### Model 2: Re-estimated 
 
@@ -1062,7 +1195,7 @@ NA_geo_logit_model <- multinom(
 
 summary(NA_geo_logit_model)
 ```
-Once again, the borough coefficients are similar to the full-sample version, with Manhattan again highest for High versus Low (2.02). Deviance falls to 107,671.5 and AIC to 107,715.5, so it is a better fit than Model 1.
+Once again, the borough coefficients are similar to those from the original full-sample model, with Manhattan having the largest coefficient for High versus Low (3.439). Residual deviance falls to 80,854.66 and AIC to 80,986.66.
 
 ### Model 3
 
@@ -1075,7 +1208,7 @@ NA_census_logit_model <- multinom(
 summary(NA_census_logit_model)
 
 ```
-With population and income included, the Manhattan coefficient for High versus Low falls quite a bit from 2.02 to 1.58, and the Brooklyn and Queens coefficients for High also fall. This shows the borough coefficients depend on which other variables are in the model. Income has a positive coefficient for High (0.29) and a near-zero one for Medium (-0.03).
+With population and income included, the Manhattan coefficient for High versus Low falls from 3.44 to 2.68. The Brooklyn coefficient falls from 1.00 to 0.58, while the Queens coefficient falls from 0.79 to 0.41. Income has a positive coefficient for High (0.535) and Medium (0.132), while population has a small positive coefficient for Medium (0.072) and a near-zero negative coefficient for High (-0.013).
 
 #### Accuracy Models
 ```{r NA_accuracy_model, echo=FALSE}
@@ -1127,8 +1260,7 @@ accuracy_comparison %>%
     position = "center"
   )
 ```
-Having reviewed the data, these numbers fell from those shown in the presentation having standardized the variables and double checking that there was no information leakage. Accuracy is nearly unchanged between the full and income-complete samples for Models 1 and 2 (45.5% vs 45.6%, and 49.4% vs 49.5%), so removing rows with missing income made little difference to prediction. On the income-complete sample, Model 3 reaches 51.8%, the highest of the three.
-
+Adding borough improves classification accuracy by approximately 4.9 percentage points, while adding population and median household income provides a further improvement of approximately 1.3 percentage points. 
 
 #### Confusion Matrix
 ```{r confusion_matrix, echo=FALSE}
@@ -1151,7 +1283,7 @@ confusion1
 confusion2
 confusion3
 ```
-All three models beat the no-information rate of 33.5%, and kappa rises from 0.18 to 0.24 to 0.28, which is weak to modest agreement beyond chance. Model 1 correctly identified only 16.0% of Medium observations, while Models 2 and 3 identified 43.9% and 42.4%. The p-values reported against the no-information rate assume independent observations, but this is unlikely to hold because many rows come from the same station complex.
+All three models beat the no-information rate of 33.5%, and kappa rises from  0.4021 to 0.4751 to 0.4951, so somewhat increase in the predicted. The p-values reported against the no-information rate assume independent observations, but this is unlikely to hold because many rows come from the same station complex.
 
 ### Odds Ratio
 ```{r odds_ratio, echo=FALSE}
@@ -1159,7 +1291,7 @@ expcoeff <- exp(coef(NA_census_logit_model))
 expcoeff
 # Taking low as the reference category
 ```
-Each value is the multiplicative change in the odds of Medium (or High) relative to Low for a one-unit increase in that variable, holding the others constant. In the case of the variable hour, the odds ratio is about 1.10 for Medium and 1.11 for High. For borough the comparison is against the omitted reference Bronx, and for income and population the unit is one standard deviation.
+Each value is the multiplicative change in the odds of Medium (or High) relative to Low for a one-unit increase in that variable, holding the others constant. For hour, each odds ratio compares a particular hour with the reference hour (hour 0), rather than representing a one-unit increase in a continuous variable. For borough the comparison is against the omitted reference Bronx, and for income and population the unit is one standard deviation.
 
 ### Predicted Probabilities
 ```{r predicted_prob, echo=FALSE}
@@ -1172,7 +1304,7 @@ predicted_probabilities <- predict(
 head(predicted_probabilities)
 ```
 
-To see how the model actually functions, this project also tested the estimated probabilities of Low, Medium and High for the first six test observations. All six are most likely Low (0.56 to 0.75), and the second observation has the highest estimated probability of High (about 0.27).
+To see how the model actually functions, this project also tested the estimated probabilities of Low, Medium and High for the first six test observations. All six observations have a highest predicted probability of belonging to the Low ridership category. The probability of Low ranges from approximately 70.9% to 92.1%. The second observation has the highest predicted probability of High ridership, at approximately 7.7%.
 
 ### Model Fit Comparison
 ```{r table_comparing_models, echo=FALSE}
@@ -1211,7 +1343,7 @@ kable(
     position = "center"
   )
 ```
-Residual deviance and AIC fall at each step (AIC from 113,240.8 to 107,715.5 to 106,859.7), so each added set of variables improves fit on the training data. What was surprising was that the drop is larger when borough is added than when census variables are added. As mentioned during the presentation, this could be due to a fixed-effects element that is not being taken into consideration.
+Residual deviance and AIC decline with each successive model, indicating improved in-sample fit as additional explanatory variables are introduced. AIC decreases from 88,999.77 in Model 1 to 80,986.66 in Model 2 and 79,759.07 in Model 3. What was surprising was that the drop is larger when borough is added than when census variables are added. As mentioned during the presentation, this could be due to a fixed-effects element that is not being taken into consideration.
 
 ```{r graph_accuracy, echo=FALSE}
 ggplot(
@@ -1246,7 +1378,7 @@ ggplot(
     legend.position = "none"
   )
 ```
-Even the 'best' model is correct on about half of test observations, so the predictors leave much of the variation in ridership category unexplained.
+Even the 'best' model is not correct that high of a number, so the predictors leave much of the variation in ridership category unexplained.
 
 ```{r, echo=FALSE}
 # Extract confusion matrix
@@ -1285,7 +1417,7 @@ confusion_summary %>%
     position = "center")
 
 ```
-For Model 3, sensitivity is 58.3% for Low (2,637 of 4,520), 42.4% for Medium (1,898 of 4,481) and 54.6% for High (2,457 of 4,502). Medium is the category the model identifies least often, which makes sense given that Medium is most likely to share characteristics with both Low and High. 
+For Model 3, sensitivity is 75.9% for Low (3,432 of 4,520), 51.4% for Medium (2,303 of 4,481), and 71.6% for High (3,223 of 4,502). Medium is the category the model identifies least often, which makes sense given that Medium is most likely to share characteristics with both Low and High. 
 
 ```{r, echo=FALSE}
 geo_summary <- summary(NA_census_logit_model)$coefficients
@@ -1326,14 +1458,18 @@ geo_interpretation %>%
     full_width = FALSE,
     position = "center")
 ```
-Relative to the Bronx and holding the other variables constant, Manhattan observations have 4.83 times the odds of High versus Low, compared with 1.59 for Brooklyn and 1.56 for Queens. For Medium versus Low the odds ratios are close to 1 for Brooklyn (1.14) and Manhattan (1.13) and below 1 for Queens (0.73). 
+Relative to the Bronx and holding the other variables constant, Manhattan observations have 14.64times the odds of High versus Low, compared with 1.78  for Brooklyn and 1.50 for Queens. For Medium versus Low, Manhattan has 2.47 times the odds, Brooklyn has 1.25 times the odds, and Queens has 0.70 times the odds.
 
 Important to recall that the dependent variable that was chosen for this project was based upon individual station observations for different hours and days. Therefore, a station labeled "High" has high ridership for that particular hour and day, not necessarily high ridership overall.
-Combining hour of day, day of week, borough, and census population and income classifies station complexes into categories with 51.8% accuracy, compared with the 33.5% baseline. However, the rows are clustered within station complexes, so no causality can be derived.
+Combining hour of day, day of week, borough, and census population and income classifies station complexes into categories with 66.3% accuracy, compared with the 33.5% baseline. However, the rows are clustered within station complexes, so no causality can be derived.
 
 # Decision Trees 
 
 # Conclusions
+
+Overall, the multinomial logistic regression demonstrates that temporal, geographic and socioeconomic characteristics provide meaningful information for classifying subway ridership levels, with the full model outperforming the 33.5% baseline.
+Borough contributes the largest improvement in model fit, particularly Manhattan, while adding population and income further improves predictive accuracy to 51.8% on the testing data.
+However, the model struggles most with identifying medium-ridership observations, suggesting that considerable variation remains unexplained.
 
 ## Limitations of the Logistic Regression 
 
